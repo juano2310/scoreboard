@@ -1,0 +1,14 @@
+/* Scoreboard: fonts, colours, spacing and type of Risso Design. Every page loads this first. */
+@font-face{font-family:"Archivo Expanded";src:url(fonts/ArchivoExpanded-Variable.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Archivo";src:url(fonts/Archivo-Variable.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url(fonts/JetBrainsMono-Variable.woff2) format("woff2");font-weight:100 800;font-display:swap}
+:root{color-scheme:dark;--rd-bg:#0a0a09;--rd-surface:#141413;--rd-line:#2a2a27;--rd-faint:#807f78;--rd-muted:#8e8d86;--rd-text:#f2f1ec;--rd-ok:#57a6ff;--rd-alert:#ff6a3d;
+--rd-space-1:4px;--rd-space-2:8px;--rd-space-3:12px;--rd-space-4:18px;--rd-space-5:24px;--rd-space-6:32px;--rd-space-7:40px;--rd-space-8:64px;--rd-space-9:96px;
+--rd-hairline:1px;--rd-topbar-height:52px;--rd-control-height:48px;--rd-dot:6px;--rd-tick:9px;--rd-measure:720px;--rd-radius:0px;
+--font-display:"Archivo Expanded","Archivo",-apple-system,"Segoe UI",sans-serif;--font-sans:"Archivo",-apple-system,"Segoe UI",Roboto,Arial,sans-serif;--font-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+[data-theme=paper]{--rd-bg:#f2f1ec;--rd-surface:#e4e3dd;--rd-line:#c9c8c1;--rd-faint:#63625c;--rd-muted:#56554f;--rd-text:#0a0a09;--rd-ok:#0f62c9;--rd-alert:#ad390b;color-scheme:light}
+.rd-display{font-family:var(--font-display);font-size:44px;line-height:1.02;font-weight:400;letter-spacing:-1.4px}
+.rd-title{font-family:var(--font-display);font-size:26px;line-height:1.12;font-weight:500;letter-spacing:-.6px}
+.rd-lead{font-size:18px;line-height:1.45;letter-spacing:-.1px}
+.rd-row-text{font-size:20px;line-height:1.2;letter-spacing:-.3px}
+.rd-mono{font-family:var(--font-mono);font-size:14px;line-height:1.5}

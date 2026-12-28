@@ -1,0 +1,110 @@
+/* Scoreboard: this page. Everything here is laid out with the Risso Design tokens (tokens.css)
+   and components (rd.css): one ink, rules instead of boxes, nothing rounded, nothing centred. */
+
+html { scroll-behavior: smooth; scroll-padding-top: var(--rd-topbar-height); }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { overflow-x: hidden; }
+.rd-body, .rd p { font-size: 15px; line-height: 1.5; }
+.rd p { margin: 0; }
+.skip { position: absolute; left: var(--rd-space-5); top: -100px; z-index: 20; }
+.skip:focus { top: var(--rd-space-2); }
+
+/* nav: stays at the top, on the page's own ground */
+.site-nav { position: sticky; top: 0; z-index: 10; background: var(--rd-bg); }
+.sb-mark { display: block; width: 27px; height: 16px; flex: 0 0 auto; }
+.rd-lockup__name.is-one span { margin-left: 0; }
+.site-nav .rd-action { padding: 0; }
+
+/* hero: words on the left, the plate on the right; one column on a phone */
+.hero { display: grid; gap: var(--rd-space-7); padding: var(--rd-space-8) 0 var(--rd-space-8); }
+.hero__words { display: flex; flex-direction: column; gap: var(--rd-space-5); padding: 0 var(--rd-space-5); align-items: flex-start; }
+.hero__words .rd-display { max-width: 11em; }
+.hero__buttons { display: flex; flex-wrap: wrap; gap: var(--rd-space-3); }
+.hero__plate { padding: 0 var(--rd-space-5); min-width: 0; }
+@media (min-width: 900px) {
+  .hero { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: center; padding: var(--rd-space-9) 0; }
+  .hero__words { gap: var(--rd-space-6); }
+}
+
+/* a drawing with the lit display laid over its window */
+.board { position: relative; display: block; }
+.board svg { display: block; width: 100%; height: auto; overflow: visible; }
+.board .led { position: absolute; display: block; }
+canvas.led { background: #0e0e0d; image-rendering: auto; }
+.rd-draw .hit { fill: transparent; stroke: none; pointer-events: all; cursor: pointer; }
+.rd-draw .hit.is-down { fill: var(--rd-line); }
+.rd-draw .hit:focus-visible { outline: none; stroke: var(--rd-text); stroke-dasharray: 2 2; }
+.rd-draw .is-dim text, .rd-draw text.is-dim { fill: var(--rd-faint); }
+
+/* the three buttons under a display, in the proportions of the real ones */
+.pad { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: var(--rd-space-3); }
+.pad .rd-button { width: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pad .rd-button.is-down { background: var(--rd-surface); }
+.pad__hint { grid-column: 1 / -1; color: var(--rd-muted); white-space: normal; }
+
+/* play: the display stays in view while the list scrolls */
+.play { display: grid; }
+.play__side { position: sticky; top: var(--rd-topbar-height); z-index: 5; background: var(--rd-bg); border-bottom: var(--rd-hairline) solid var(--rd-line); padding: var(--rd-space-3) var(--rd-space-5); display: flex; flex-direction: column; gap: var(--rd-space-3); }
+.play__side canvas.led { width: 100%; height: auto; aspect-ratio: 2 / 1; }
+.play__now { display: none; flex-direction: column; gap: var(--rd-space-2); }
+.play__now p { color: var(--rd-muted); }
+.play__list { min-width: 0; }
+.play__list .rd-section-label { padding-top: var(--rd-space-6); }
+.play__list .rd-section-label:first-child { padding-top: var(--rd-space-5); }
+@media (min-width: 900px) {
+  .play { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; border-top: var(--rd-hairline) solid var(--rd-line); }
+  .play__side { top: var(--rd-topbar-height); border-bottom: 0; border-right: var(--rd-hairline) solid var(--rd-line); padding: var(--rd-space-5); gap: var(--rd-space-5); min-height: calc(100vh - var(--rd-topbar-height)); }
+  .play__now { display: flex; }
+  .play__list .rd-section-label:first-child { padding-top: var(--rd-space-5); }
+}
+@media (max-width: 899px) { .play__side .pad__hint, .play__side .rd-spec { display: none; } }
+
+/* a row of the sport list is a button; the one being played carries a status dot */
+.sport { font: inherit; }
+.sport__note { color: var(--rd-muted); max-width: 46em; font-size: 15px; line-height: 1.5; }
+.sport[aria-current] { background: var(--rd-surface); }
+.sport .sport__state { flex: 0 0 auto; margin-left: var(--rd-space-4); visibility: hidden; }
+.sport[aria-current] .sport__state { visibility: visible; }
+html:not(.live) .sport { cursor: default; }
+html:not(.live) [data-needs-live] { display: none; }
+html.live [data-no-live] { display: none; }
+
+/* text columns inside a band */
+.cols { display: grid; gap: var(--rd-space-7) var(--rd-space-5); padding: 0 var(--rd-space-5); }
+.cols > * { min-width: 0; }
+@media (min-width: 900px) { .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cols--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.stack { display: flex; flex-direction: column; gap: var(--rd-space-3); }
+.stack > p { color: var(--rd-muted); max-width: 40em; }
+.flush { margin: 0 calc(-1 * var(--rd-space-5)); }           /* lets a rule run past the text margin */
+.plates-2 { display: grid; gap: var(--rd-space-5); padding: 0 var(--rd-space-5); }
+@media (min-width: 720px) { .plates-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.plate-wide { margin: 0 var(--rd-space-5); }
+.band-gap { margin-top: var(--rd-space-7); }
+.rd-spec dd a { font-family: inherit; }
+.rd-spec dd { overflow-wrap: anywhere; }
+
+/* numbered steps */
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; border-top: var(--rd-hairline) solid var(--rd-line); }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 44px minmax(0, 1fr); padding: var(--rd-space-4) var(--rd-space-5); border-bottom: var(--rd-hairline) solid var(--rd-line); }
+.steps li::before { content: counter(step, decimal-leading-zero); font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 1.6px; color: var(--rd-muted); padding-top: 4px; }
+.steps li > div { display: flex; flex-direction: column; gap: var(--rd-space-1); }
+.steps li p { color: var(--rd-muted); max-width: 46em; }
+
+/* firmware installer */
+.install { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rd-space-4); padding: 0 var(--rd-space-5); }
+.install .rd-status { white-space: normal; }
+esp-web-install-button { display: block; max-width: 100%; }
+esp-web-install-button .rd-label { white-space: normal; display: block; }
+esp-web-install-button:not(:defined) [slot="unsupported"], esp-web-install-button:not(:defined) [slot="not-allowed"] { display: none; }
+code, kbd { font-family: var(--font-mono); font-size: 13px; }
+kbd { border: var(--rd-hairline) solid var(--rd-line); padding: 1px 6px; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.footer__lead { display: flex; flex-direction: column; align-items: flex-start; gap: var(--rd-space-3); }
+.footer__lead p { color: var(--rd-muted); }
+
+/* words on a drawing: real text laid over it, so it keeps its size on a phone */
+.board .tag { position: absolute; color: var(--rd-muted); transform: translate(-50%, -100%); pointer-events: none; }
+.board .tag[data-a="l"] { transform: translate(-100%, -130%); }   /* right of the object: ends at the leader */
+.board .tag[data-a="r"] { transform: translate(0, -130%); }       /* left of the object: starts at the leader */
+@media (max-width: 559px) { .board .tag { font-size: 9px; letter-spacing: 1px; } }

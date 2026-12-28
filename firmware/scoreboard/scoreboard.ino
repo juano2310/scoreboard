@@ -1,0 +1,142 @@
+// Scoreboard firmware for the Waveshare ESP32-S3-RGB-Matrix driver board and a 64 x 32 HUB75 panel.
+//
+// All the rules, the menu and the picture live in src/core (plain C++, tested on a PC and shared
+// with the website). This file only connects that core to the hardware:
+//   - the LED panel            ESP32-HUB75-MatrixPanel-DMA
+//   - the button board         PCA9536 on GPIO45 (SDA) and GPIO46 (SCL), address 0x41
+//   - saving the game          Preferences, so a power cut does not lose the score
+//
+// Arduino IDE: board "ESP32S3 Dev Module", USB CDC On Boot "Enabled", Flash Size 16MB or larger,
+// PSRAM "OPI PSRAM". Library: "ESP32 HUB75 LED MATRIX PANEL DMA Display" by mrcodetastic.
+//
+// Without the button board you can still try it: send l, b or r over serial for a press of the
+// left button, the bar or the right button, and L, B or R for a hold.
+
+#include <Arduino.h>
+#include <Preferences.h>
+#include <Wire.h>
+#include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
+#include "driver/gpio.h"
+#include "src/core/sb_core.h"
+
+// HUB75 pins of the Waveshare ESP32-S3-RGB-Matrix (the values its own examples use)
+constexpr int PIN_R1 = 4, PIN_G1 = 5, PIN_B1 = 6, PIN_R2 = 7, PIN_G2 = 15, PIN_B2 = 16;
+constexpr int PIN_A = 18, PIN_B = 8, PIN_C = 3, PIN_D = 42, PIN_E = 9;
+constexpr int PIN_LAT = 40, PIN_OE = 2, PIN_CLK = 41;
+
+// button board
+constexpr int PIN_SDA = 45, PIN_SCL = 46;
+constexpr uint32_t I2C_HZ = 50000;        // slow on purpose: the bus runs on the internal pull-ups
+constexpr uint8_t PCA9536_ADDR = 0x41;
+constexpr uint8_t RAW_LEFT = 0x01, RAW_BAR_L = 0x02, RAW_BAR_R = 0x04, RAW_RIGHT = 0x08;
+
+constexpr uint8_t BRIGHTNESS[4] = {24, 64, 128, 255};
+constexpr uint32_t SAVE_AFTER_MS = 2000;  // write to flash at most this often
+
+MatrixPanel_I2S_DMA *panel = nullptr;
+TwoWire buttonBus = TwoWire(1);
+Preferences prefs;
+
+bool buttonsFound = false;
+uint8_t stable = 0, last = 0, same = 0;
+uint32_t savedChanges = 0, changedAt = 0, serialUp[3] = {0, 0, 0};
+int shownBrightness = -1;
+
+// 1 bit per button: bit 0 left, bit 1 bar, bit 2 right. Either switch under the bar is the bar.
+bool readButtons(uint8_t &out) {
+  buttonBus.beginTransmission(PCA9536_ADDR);
+  buttonBus.write(0x00);
+  if (buttonBus.endTransmission(false) != 0) return false;
+  if (buttonBus.requestFrom(PCA9536_ADDR, (uint8_t)1) != 1) return false;
+  uint8_t raw = ~buttonBus.read() & 0x0F;
+  out = 0;
+  if (raw & RAW_LEFT) out |= 1;
+  if (raw & (RAW_BAR_L | RAW_BAR_R)) out |= 2;
+  if (raw & RAW_RIGHT) out |= 4;
+  return true;
+}
+
+void pollButtons(uint32_t now) {
+  uint8_t b;
+  if (!readButtons(b)) {
+    if (buttonsFound) { buttonsFound = false; Serial.println("button board stopped answering"); }
+    return;
+  }
+  if (!buttonsFound) { buttonsFound = true; Serial.println("button board found"); }
+  if (b == last) { if (same < 3) same++; } else { last = b; same = 0; }
+  if (same < 3 || b == stable) return;                 // unchanged for 3 reads, 10 ms apart
+  for (int i = 0; i < 3; i++)
+    if ((b ^ stable) & (1 << i)) sb_button(i, (b >> i) & 1, now);
+  stable = b;
+}
+
+void pollSerial(uint32_t now) {
+  for (int i = 0; i < 3; i++)
+    if (serialUp[i] && now >= serialUp[i]) { sb_button(i, 0, now); serialUp[i] = 0; }
+  while (Serial.available()) {
+    char c = (char)Serial.read();
+    int id = (c == 'l' || c == 'L') ? SB_LEFT : (c == 'b' || c == 'B') ? SB_BAR : (c == 'r' || c == 'R') ? SB_RIGHT : -1;
+    if (id < 0) continue;
+    sb_button(id, 1, now);
+    serialUp[id] = now + (c < 'a' ? 900 : 60);         // capitals hold
+  }
+}
+
+void show() {
+  const uint8_t *f = sb_frame();
+  for (int y = 0; y < SB_H; y++)
+    for (int x = 0; x < SB_W; x++, f += 3) panel->drawPixelRGB888(x, y, f[0], f[1], f[2]);
+  int b = sb_brightness();
+  if (b != shownBrightness) { panel->setBrightness8(BRIGHTNESS[b & 3]); shownBrightness = b; }
+}
+
+void saveIfChanged(uint32_t now) {
+  uint32_t c = sb_changes();
+  if (c == savedChanges) return;
+  if (changedAt == 0) { changedAt = now ? now : 1; return; }
+  if (now - changedAt < SAVE_AFTER_MS) return;
+  uint8_t buf[160];
+  int n = sb_save(buf, sizeof buf);
+  if (n > 0) prefs.putBytes("game", buf, n);
+  savedChanges = c; changedAt = 0;
+}
+
+// The sounds are decided by the core; the driver board's codec is not wired up here yet.
+void playSounds() { while (sb_sound()) {} }
+
+void setup() {
+  Serial.begin(115200);
+
+  HUB75_I2S_CFG::i2s_pins pins = {PIN_R1, PIN_G1, PIN_B1, PIN_R2, PIN_G2, PIN_B2,
+                                  PIN_A, PIN_B, PIN_C, PIN_D, PIN_E, PIN_LAT, PIN_OE, PIN_CLK};
+  HUB75_I2S_CFG cfg(SB_W, SB_H, 1, pins);
+  cfg.clkphase = false;
+  panel = new MatrixPanel_I2S_DMA(cfg);
+  panel->begin();
+  panel->clearScreen();
+
+  buttonBus.begin(PIN_SDA, PIN_SCL, I2C_HZ);
+  gpio_pullup_en((gpio_num_t)PIN_SDA);
+  gpio_pullup_en((gpio_num_t)PIN_SCL);
+
+  sb_init();
+  prefs.begin("scoreboard", false);
+  uint8_t buf[160];
+  size_t n = prefs.getBytes("game", buf, sizeof buf);
+  if (n) sb_load(buf, (int)n);
+  savedChanges = sb_changes();
+}
+
+void loop() {
+  static uint32_t nextPoll = 0, nextFrame = 0;
+  uint32_t now = millis();
+  if (now >= nextPoll) { nextPoll = now + 10; pollButtons(now); pollSerial(now); }
+  if (now >= nextFrame) {
+    nextFrame = now + 20;                              // 50 pictures a second
+    sb_tick(now);
+    show();
+    playSounds();
+    saveIfChanged(now);
+  }
+  delay(1);
+}

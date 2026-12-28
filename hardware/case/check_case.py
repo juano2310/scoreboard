@@ -1,0 +1,49 @@
+import itertools, cadquery as cq
+import scoreboard_case as sc
+p = sc.build(); a = sc.place(p)
+a["pcb"] = sc.make_pcb_mock()
+a["switches"] = sc.make_switch_mocks()
+a["retainers"] = sc.make_retainer_mocks()
+a["socket"] = sc.socket_mock()
+a["wall_screws"] = sc.make_wall_screw_mocks()
+a["clamp"] = sc.clamp_screw_mock()
+a["plug"] = sc.make_usb_plug_mock()
+a["socket_long"] = sc.socket_mock(length=20.0, out=sc.CH_D)      # long socket slid out flush with the back
+skip = {("retainers", "cap_left"), ("retainers", "cap_right"), ("retainers", "bar"),   # screws thread into the pins
+        ("clamp", "cover"), ("clamp", "socket"), ("clamp", "socket_long"),
+        ("socket", "socket_long"), ("plug", "socket_long")}                                     # clamp threads in and presses the barrel
+# the cover turned 180 degrees (groove up), with its socket, clamp, plug and wall screws
+for k in ("cover", "socket", "clamp", "plug", "wall_screws"):
+    a[k + "_up"] = sc.flip(a[k])
+ups = [k for k in a if k.endswith("_up")]
+for k in ("cover", "socket", "clamp", "plug", "wall_screws", "socket_long"):
+    for u in ups: skip.add((k, u))                         # the two ways up are never fitted together
+skip |= {("clamp_up", "cover_up"), ("clamp_up", "socket_up")}
+bad = 0; n = 0
+for n1, n2 in itertools.combinations(a.keys(), 2):
+    if (n1, n2) in skip or (n2, n1) in skip: continue
+    n += 1
+    try: v = a[n1].intersect(a[n2]).val().Volume()
+    except Exception: v = 0.0
+    if v > 1e-3:
+        bad += 1; print(f"INTERFERENCE {n1} x {n2}: {v:.3f} mm3")
+print(f"pairs checked: {n} | interferences: {bad}")
+
+# panel must still slide in and out through the bay with everything installed except the cover
+sweep = sc.box(-sc.PW / 2, sc.PW / 2, sc.LIP_T, sc.DB + 20, sc.B + sc.CLR, sc.B + sc.CLR + sc.PH)
+for k in ("body", "pcb", "switches", "retainers", "cap_left", "cap_right", "bar"):
+    try: v = sweep.intersect(a[k]).val().Volume()
+    except Exception: v = 0.0
+    print(f"panel path vs {k:9s}: {'clear' if v < 1e-3 else f'BLOCKED {v:.2f} mm3'}")
+z_ret = sc.H + sc.PIN_BOT - sc.WASHER_T - sc.HEAD_T
+z_u1 = sc.H - sc.TOPW - sc.PCB_T - 1.75
+print(f"lowest retainer {z_ret:.2f} | U1 underside {z_u1:.2f} | panel top {sc.B + sc.CLR + sc.PH:.2f} | pocket top {sc.Z_PT:.2f}")
+leg = 3.5
+print(f"switch leg protrusion below PCB (3.5 mm legs): {leg - (sc.H - sc.RECESS - sc.SW_SEAT - (sc.H - sc.TOPW)) - sc.PCB_T:.2f} mm")
+for k in ("body", "cover", "round_cap", "bar_cap"):
+    print(k, "valid" if p[k].val().isValid() else "INVALID")
+
+# turned cover: every screw hole must land on a pilot, and every pilot must get a screw
+sites = [(x, sc.ZI_T) for x in sc.TOP_BOSS_X] + [(x, sc.ZI_B) for x in sc.BOT_BOSS_X]
+turned = sorted((round(-x, 3), round(sc.H - z, 3)) for x, z in sites)
+print("cover screws line up both ways:", turned == sorted((round(x, 3), round(z, 3)) for x, z in sites))

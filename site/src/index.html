@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scoreboard. Every game, one board.</title>
+<meta name="description" content="Scoreboard is an open LED scoreboard with three buttons. It knows the rules of %COUNT% sports and games, from table tennis to a chess clock. Case, button board and firmware are open.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0a09">
+<link rel="canonical" href="%SITE_URL%">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Scoreboard">
+<meta property="og:title" content="Scoreboard. Every game, one board.">
+<meta property="og:description" content="An open LED scoreboard that knows %COUNT% sports and games. Play with it in the browser.">
+<meta property="og:url" content="%SITE_URL%">
+<meta property="og:image" content="%SITE_URL%img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A 64 by 32 pixel LED display showing 9 to 7 in table tennis, orange against blue.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="fonts/ArchivoExpanded-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/Archivo-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="rd.css">
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.js"></script>
+</head>
+<body class="rd" id="top">
+<a class="skip rd-button rd-button--filled" href="#main">Skip to the content</a>
+
+<nav class="rd-sitenav site-nav" aria-label="Site">
+  <a class="rd-lockup" href="#top" aria-label="Scoreboard, top of page">%MARK%<span class="rd-lockup__name is-one">Score<span>board</span></span></a>
+  <ul class="rd-sitenav__links">
+    <li><a href="#play">Play</a></li>
+    <li><a href="#object">Object</a></li>
+    <li><a href="#mount">Mount</a></li>
+    <li><a href="#build">Build</a></li>
+    <li><a href="#files">Files</a></li>
+  </ul>
+  <a class="rd-action rd-label rd-sitenav__end" href="%REPO%">GitHub</a>
+</nav>
+
+<main id="main">
+<header class="hero">
+  <div class="hero__words">
+    <span class="rd-status rd-status--ok">In development</span>
+    <h1 class="rd-display rd-display--hero">Every game, one board.</h1>
+    <p class="rd-lead">An LED scoreboard with three buttons on top. It knows the rules of %COUNT% sports and games, from table tennis to a chess clock. The case, the button board and the firmware are open.</p>
+    <div class="hero__buttons">
+      <a class="rd-button rd-button--filled" href="#play">Play with it</a>
+      <a class="rd-button" href="#build">Build one</a>
+    </div>
+  </div>
+  <div class="hero__plate">
+    <figure class="rd-plate" id="board" data-play tabindex="-1">
+      <div class="board">
+        %HERO_SVG%
+        <canvas class="led" width="640" height="320" style="%HERO_LED%" aria-hidden="true"></canvas>
+      </div>
+      <figcaption class="rd-plate__cap"><span><b>Fig. 01</b>&ensp;Scoreboard, from above and from the front</span><span>264.8 &times; 147.8 &times; 46 mm</span></figcaption>
+    </figure>
+  </div>
+</header>
+
+<section class="rd-band" id="play" aria-labelledby="play-h">
+  <div class="rd-band__head">
+    <span class="rd-label rd-muted">Play</span>
+    <h2 class="rd-title" id="play-h">%COUNT% sports and games.</h2>
+    <p class="rd-lead" data-needs-live>The display on this page runs the firmware itself, built for the browser. Pick a sport and press the buttons.</p>
+    <p class="rd-lead" data-no-live>Every sport is one line in the firmware. With scripts switched on, this page runs that firmware and you can play each one.</p>
+  </div>
+  <div class="play">
+    <div class="play__side" data-play data-needs-live>
+      <canvas class="led" width="640" height="320" role="img" aria-label="The scoreboard display"></canvas>
+      <p class="sr-only" id="score-text" aria-live="polite"></p>
+      <div class="pad">
+        <button type="button" class="rd-button" data-btn="0">Left</button>
+        <button type="button" class="rd-button" data-btn="1">Bar</button>
+        <button type="button" class="rd-button" data-btn="2">Right</button>
+        <span class="rd-label pad__hint">Press to score. Hold a side to undo. Hold the bar for the menu.</span>
+      </div>
+      <div class="play__now">
+        <span class="rd-status rd-status--ok">Now playing</span>
+        <h3 class="rd-title" data-now-name>Table tennis</h3>
+        <p data-now-note></p>
+      </div>
+      <dl class="rd-spec flush">
+        <div><dt>Left, right</dt><dd>Scores for that side</dd></div>
+        <div><dt>Hold a side</dt><dd>Takes the last score back</dd></div>
+        <div><dt>Bar</dt><dd>Starts and stops the clock</dd></div>
+        <div><dt>Hold the bar</dt><dd>Menu: new game, sport, options</dd></div>
+        <div><dt>Keyboard</dt><dd>&larr; &darr; &rarr;</dd></div>
+        <div><dt>Sound</dt><dd><button type="button" class="rd-action rd-label" id="sound" aria-pressed="false" style="padding:0">Sound off</button></dd></div>
+      </dl>
+    </div>
+    <div class="play__list">
+%SPORTS%
+    </div>
+  </div>
+</section>
+
+<section class="rd-band" id="object" aria-labelledby="object-h" data-theme="paper">
+  <div class="rd-band__head">
+    <span class="rd-label rd-muted">Object</span>
+    <h2 class="rd-title" id="object-h">Board, body and software.</h2>
+    <p class="rd-lead">Three parts designed together. The board reads the buttons, the body holds the panel, and one rules core runs everywhere the score is shown.</p>
+  </div>
+  <figure class="rd-plate plate-wide">
+    <div class="board">%EXPLODED_SVG%%EXPLODED_TAGS%</div>
+    <figcaption class="rd-plate__cap"><span><b>Fig. 02</b>&ensp;Scoreboard, taken apart</span><span>Drawn from the CAD model</span></figcaption>
+  </figure>
+  <div class="rd-caps band-gap">
+    <div class="rd-caps__item">
+      <span class="rd-caps__num">01</span>
+      <h3 class="rd-row-text">Board</h3>
+      <p>A strip of circuit board under the top wall carries the four switches. One chip reads them over two wires, so the driver board gives up only two pins.</p>
+      <ul><li>243 &times; 13.6 mm, 2 layers</li><li>PCA9536 on I2C, address 0x41</li><li>One 4-pin SH1.0 cable</li></ul>
+    </div>
+    <div class="rd-caps__item">
+      <span class="rd-caps__num">02</span>
+      <h3 class="rd-row-text">Body</h3>
+      <p>Four printed parts, no supports. The LED panel slides in from behind and the back plate closes it with eight screws.</p>
+      <ul><li>264.8 &times; 147.8 &times; 46 mm</li><li>Tripod thread underneath</li><li>Keyholes for a wall</li></ul>
+    </div>
+    <div class="rd-caps__item">
+      <span class="rd-caps__num">03</span>
+      <h3 class="rd-row-text">Software</h3>
+      <p>The rules are plain C++ with no hardware in them. The same file runs on the ESP32, in the tests and on this page.</p>
+      <ul><li>%COUNT% sports in one table</li><li>%CHECKS% rule checks</li><li>The score survives a power cut</li></ul>
+    </div>
+  </div>
+</section>
+
+<section class="rd-band" id="mount" aria-labelledby="mount-h">
+  <div class="rd-band__head">
+    <span class="rd-label rd-muted">Mount</span>
+    <h2 class="rd-title" id="mount-h">Either way up.</h2>
+    <p class="rd-lead">The USB-C socket sits at the end of a groove in the back, so the plug and the cable stay inside the case. The back plate fits both ways: turn it and the cable leaves upwards.</p>
+  </div>
+  <div class="plates-2">
+    <figure class="rd-plate">
+      %BACK_SVG%
+      <figcaption class="rd-plate__cap"><span><b>Fig. 03</b>&ensp;Back, cable down</span><span>On a wall or a tripod</span></figcaption>
+    </figure>
+    <figure class="rd-plate">
+      %BACK_UP_SVG%
+      <figcaption class="rd-plate__cap"><span><b>Fig. 04</b>&ensp;Back, cable up</span><span>The same plate, turned</span></figcaption>
+    </figure>
+  </div>
+  <dl class="rd-spec band-gap" style="border-top:var(--rd-hairline) solid var(--rd-line)">
+    <div><dt>Wall</dt><dd>Two screws, 100 mm apart. Heads up to 9 mm, shanks up to 4.5 mm</dd></div>
+    <div><dt>Tripod</dt><dd>1/4"-20 thread in the centre of the base</dd></div>
+    <div><dt>Table</dt><dd>Four feet. Use a straight plug: it goes in from behind</dd></div>
+    <div><dt>USB-C</dt><dd>Ribbon extension with a "Type-C 3.1 Through" socket, the part used in Tap Deck and Open Clock</dd></div>
+    <div><dt>Cable groove</dt><dd>11 mm wide, 9.5 mm deep. Takes an angled plug whose head stands out 9 mm or less</dd></div>
+  </dl>
+</section>
+
+<section class="rd-band" id="build" aria-labelledby="build-h">
+  <div class="rd-band__head">
+    <span class="rd-label rd-muted">Build</span>
+    <h2 class="rd-title" id="build-h">Build one.</h2>
+    <p class="rd-lead">Two bought parts, one small circuit board, four prints and a handful of screws.</p>
+  </div>
+  <div class="cols">
+    <div class="stack">
+      <span class="rd-section-label flush">Parts</span>
+      <dl class="rd-spec flush">
+        <div><dt>LED panel</dt><dd>Waveshare RGB-Matrix-P4-64x32, 256 &times; 128 mm</dd></div>
+        <div><dt>Driver board</dt><dd>Waveshare ESP32-S3-RGB-Matrix</dd></div>
+        <div><dt>Button board</dt><dd>243 &times; 13.6 mm, 1.0 mm thick, from the Gerber files</dd></div>
+        <div><dt>Switches</dt><dd>4 &times; tactile, 12 &times; 12 &times; 7.3 mm</dd></div>
+        <div><dt>Button cable</dt><dd>JST-SH 4-pin, pin 1 to pin 1, 200 mm</dd></div>
+        <div><dt>USB-C ribbon</dt><dd>90-degree plug to "Type-C 3.1 Through" socket, 20 cm</dd></div>
+        <div><dt>Screws</dt><dd>8 &times; M3 &times; 10 flat head, 7 &times; M3 &times; 6 button head, 6 &times; M3 washer</dd></div>
+        <div><dt>Tripod thread</dt><dd>1/4"-20 heat-set insert, 8.0 mm hole</dd></div>
+      </dl>
+    </div>
+    <div class="stack">
+      <span class="rd-section-label flush">Print</span>
+      <dl class="rd-spec flush">
+        <div><dt>Body</dt><dd>Front face on the bed</dd></div>
+        <div><dt>Back plate</dt><dd>Outside face on the bed</dd></div>
+        <div><dt>Round button</dt><dd>Print 2, top face on the bed</dd></div>
+        <div><dt>Bar button</dt><dd>Top face on the bed</dd></div>
+        <div><dt>Supports</dt><dd>None</dd></div>
+        <div><dt>Bed</dt><dd>270 mm or wider</dd></div>
+        <div><dt>Longest bridge</dt><dd>10.5 mm</dd></div>
+        <div><dt>Test pieces</dt><dd>Button corner, tripod insert, USB socket, keyhole</dd></div>
+      </dl>
+    </div>
+  </div>
+  <div class="band-gap">
+    <span class="rd-section-label">Assemble</span>
+    <ol class="steps" style="border-top:0">
+      <li><div><span class="rd-row-text">Set the tripod thread</span><p>Press the heat-set insert into the hole in the base.</p></div></li>
+      <li><div><span class="rd-row-text">Solder the switches</span><p>Plug the 4-pin cable into the button board. Hold the board flat under the top wall, push the four switches in from above and solder their legs from inside.</p></div></li>
+      <li><div><span class="rd-row-text">Fit the buttons</span><p>Drop in the two round buttons and the bar. Fix each guide pin from inside with a washer and an M3 &times; 6 screw.</p></div></li>
+      <li><div><span class="rd-row-text">Slide in the panel</span><p>Put the driver board on the panel's input connector and slide the panel in from behind. Plug the 4-pin cable into the driver board's GPIO connector.</p></div></li>
+      <li><div><span class="rd-row-text">Clamp the USB-C socket</span><p>Push the socket into the tunnel in the back plate from inside, long side upright, until its face is level with the floor of the groove. Tighten the M3 &times; 6 screw in the side of the holder and plug the ribbon into the driver board.</p></div></li>
+      <li><div><span class="rd-row-text">Close the back</span><p>Eight M3 &times; 10 screws, with the groove pointing down or up.</p></div></li>
+    </ol>
+  </div>
+  <div class="band-gap stack">
+    <span class="rd-section-label">Firmware</span>
+    <div class="install" style="padding-top:var(--rd-space-4)">
+      <esp-web-install-button manifest="firmware/manifest.json">
+        <button slot="activate" class="rd-button" type="button">Install over USB</button>
+        <span slot="unsupported" class="rd-label rd-muted">Installing from this page needs Chrome or Edge on a computer.</span>
+        <span slot="not-allowed" class="rd-label rd-muted">Installing needs the https address of this page.</span>
+      </esp-web-install-button>
+      <span class="rd-status rd-status--alert install__note">Not yet run on hardware</span>
+    </div>
+    <p style="padding:0 var(--rd-space-5);color:var(--rd-muted);max-width:46em">Version %VERSION% compiles for the ESP32-S3 and passes its tests on a PC. It has not run on a finished scoreboard yet, so treat the first install as a test. To build it yourself, open <code>firmware/scoreboard</code> in the Arduino IDE, choose "ESP32S3 Dev Module" and add the library "ESP32 HUB75 LED MATRIX PANEL DMA Display". Without the button board you can still try it: send <kbd>l</kbd>, <kbd>b</kbd> or <kbd>r</kbd> over serial.</p>
+  </div>
+</section>
+
+<section class="rd-band" id="files" aria-labelledby="files-h">
+  <div class="rd-band__head">
+    <span class="rd-label rd-muted">Files</span>
+    <h2 class="rd-title" id="files-h">Everything is in the repository.</h2>
+  </div>
+  <div style="border-top:var(--rd-hairline) solid var(--rd-line)">
+    <a class="rd-index-row" href="%REPO%/tree/main/hardware/case"><span class="rd-index-row__num">01</span><span class="rd-index-row__main"><span class="rd-index-row__title">Case</span><span class="rd-index-row__detail">STL &middot; STEP &middot; CadQuery source &middot; fit checks</span></span><span class="rd-index-row__arrow" aria-hidden="true">&rarr;</span></a>
+    <a class="rd-index-row" href="%REPO%/tree/main/hardware/button_board"><span class="rd-index-row__num">02</span><span class="rd-index-row__main"><span class="rd-index-row__title">Button board</span><span class="rd-index-row__detail">KiCad &middot; Gerbers &middot; BOM &middot; placement</span></span><span class="rd-index-row__arrow" aria-hidden="true">&rarr;</span></a>
+    <a class="rd-index-row" href="%REPO%/tree/main/firmware"><span class="rd-index-row__num">03</span><span class="rd-index-row__main"><span class="rd-index-row__title">Firmware</span><span class="rd-index-row__detail">Arduino sketch &middot; rules core &middot; tests</span></span><span class="rd-index-row__arrow" aria-hidden="true">&rarr;</span></a>
+    <a class="rd-index-row" href="%REPO%/blob/main/firmware/scoreboard/src/core/sb_sports.h"><span class="rd-index-row__num">04</span><span class="rd-index-row__main"><span class="rd-index-row__title">The sports table</span><span class="rd-index-row__detail">One line per sport &middot; add your own</span></span><span class="rd-index-row__arrow" aria-hidden="true">&rarr;</span></a>
+  </div>
+</section>
+</main>
+
+<footer class="rd-footer">
+  <div class="footer__lead">
+    <span class="rd-lockup">%MARK%<span class="rd-lockup__name is-one">Score<span>board</span></span></span>
+    <p>Every game, one board.</p>
+    <a class="rd-byline" href="https://rissodesign.com/"><svg class="rd-mark" viewBox="0 0 48 48" aria-hidden="true"><path class="rd-mark__frame" d="M12 3H45V45H3V12Z"/><path class="rd-mark__r" d="M17 37V13H27L32 18V22L27 27H17M23 27L30 34V37"/></svg>By Risso Design</a>
+  </div>
+  <ul class="rd-footer__col"><li class="rd-label">On this page</li><li><a href="#play">Play</a></li><li><a href="#object">Object</a></li><li><a href="#mount">Mount</a></li><li><a href="#build">Build</a></li><li><a href="#files">Files</a></li></ul>
+  <ul class="rd-footer__col"><li class="rd-label">Project</li><li><a href="%REPO%">GitHub</a></li><li><a href="%REPO%#readme">Read me</a></li><li><a href="%REPO%/blob/main/firmware/scoreboard/src/core/sb_sports.h">Sports table</a></li></ul>
+  <ul class="rd-footer__col"><li class="rd-label">Studio</li><li><a href="https://rissodesign.com/">Risso Design</a></li><li><a href="https://juano2310.github.io/tap_deck/">Tap Deck</a></li><li><a href="https://juano2310.github.io/Open_Clock/">Open Clock</a></li><li><a href="https://juano2310.github.io/near_far_glasses/">Near Far</a></li></ul>
+  <p class="rd-label rd-footer__legal">Open hardware. Check every fit with the test pieces before a long print.</p>
+</footer>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+</body>
+</html>

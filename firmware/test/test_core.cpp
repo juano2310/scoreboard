@@ -1,0 +1,206 @@
+// Rule tests for the scoreboard core. Build and run:  firmware/test/run.sh
+// With an argument it writes test/frames/*.rgb instead: raw pictures of typical moments.
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include "../scoreboard/src/core/sb_core.h"
+
+static uint32_t T = 1000;
+static int fails = 0, checks = 0;
+#define CHECK(c) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c); } } while (0)
+#define EQ(a, b) do { checks++; int _a = (a), _b = (b); if (_a != _b) { fails++; printf("FAIL %s:%d  %s = %d, expected %d\n", __FILE__, __LINE__, #a, _a, _b); } } while (0)
+
+static void run(uint32_t ms) { for (uint32_t t = 0; t < ms; t += 20) { T += 20; sb_tick(T); } }
+static void tap(int id) { sb_button(id, 1, T); T += 60; sb_tick(T); sb_button(id, 0, T); sb_tick(T); }
+static void hold(int id) { sb_button(id, 1, T); run(800); sb_button(id, 0, T); sb_tick(T); }
+static void taps(int id, int n) { for (int i = 0; i < n; i++) tap(id); }
+static int G(int w) { return sb_get(w); }
+static int find(const char *name) { for (int i = 0; i < sb_sport_count(); i++) if (!strcmp(sb_sport_name(i), name)) return i; printf("no sport %s\n", name); fails++; return 0; }
+static void start(const char *name) { sb_init(); T += 5000; sb_tick(T); sb_select(find(name)); run(2000); while (sb_sound()) {} }
+static void endBreak() { run(5200); }
+
+static void tableTennis() {
+  start("Table tennis");
+  int want[] = {0, 0, 1, 1, 0, 0, 1, 1};
+  for (int i = 0; i < 8; i++) { EQ(G(SB_G_SERVER), want[i]); tap(SB_LEFT); }
+  EQ(G(SB_G_PTS_L), 8);
+  taps(SB_LEFT, 2); taps(SB_RIGHT, 10);                 // 10-10
+  EQ(G(SB_G_PTS_L), 10); EQ(G(SB_G_PTS_R), 10); EQ(G(SB_G_SERVER), 0);
+  tap(SB_LEFT); EQ(G(SB_G_SERVER), 1); EQ(G(SB_G_SETS_L), 0);      // 11-10 is not enough
+  tap(SB_RIGHT); EQ(G(SB_G_SERVER), 0);                 // 11-11
+  taps(SB_LEFT, 2); EQ(G(SB_G_SETS_L), 1); EQ(G(SB_G_SET_BREAK), 1);
+  tap(SB_LEFT); EQ(G(SB_G_SET_BREAK), 0); EQ(G(SB_G_PTS_L), 0);    // a press only ends the break
+  EQ(G(SB_G_SERVER), 1);                                // the other player serves first in set 2
+  taps(SB_LEFT, 11); endBreak(); taps(SB_LEFT, 11);
+  EQ(G(SB_G_OVER), 1); EQ(G(SB_G_WINNER), 0); EQ(G(SB_G_SETS_L), 3);
+  tap(SB_LEFT); EQ(G(SB_G_PTS_L), 11);                  // nothing more is counted
+  hold(SB_RIGHT); EQ(G(SB_G_OVER), 0); EQ(G(SB_G_PTS_L), 10);      // undo takes the last point back
+  tap(SB_LEFT); EQ(G(SB_G_OVER), 1);
+  tap(SB_BAR); EQ(G(SB_G_OVER), 0); EQ(G(SB_G_SETS_L), 0);         // the bar starts a new game
+}
+
+static void undoAndSwap() {
+  start("Table tennis");
+  tap(SB_LEFT); tap(SB_RIGHT); tap(SB_RIGHT);
+  hold(SB_LEFT); EQ(G(SB_G_PTS_R), 1); hold(SB_LEFT); EQ(G(SB_G_PTS_R), 0); EQ(G(SB_G_PTS_L), 1);
+  hold(SB_LEFT); hold(SB_LEFT); EQ(G(SB_G_PTS_L), 0);
+  // swap sides in the menu: the left button now scores for the team that moved to the left
+  hold(SB_BAR); EQ(G(SB_G_MENU), 1);
+  for (int i = 0; i < 12 && !G(SB_G_SWAP); i++) { tap(SB_RIGHT); tap(SB_BAR); if (!G(SB_G_MENU)) { hold(SB_BAR); for (int k = 0; k <= i; k++) tap(SB_RIGHT); } }
+  EQ(G(SB_G_SWAP), 1);
+  if (G(SB_G_MENU)) hold(SB_BAR);
+  EQ(G(SB_G_MENU), 0);
+  tap(SB_LEFT); EQ(G(SB_G_PTS_R), 1); EQ(G(SB_G_PTS_L), 0);
+}
+
+static void badminton() {
+  start("Badminton");
+  for (int i = 0; i < 29; i++) { tap(SB_LEFT); tap(SB_RIGHT); }
+  EQ(G(SB_G_PTS_L), 29); EQ(G(SB_G_SETS_L), 0); EQ(G(SB_G_SERVER), 1);
+  tap(SB_LEFT); EQ(G(SB_G_SETS_L), 1);                  // 30-29 wins at the cap
+}
+
+static void volleyball() {
+  start("Volleyball");
+  for (int set = 0; set < 4; set++) { taps(set % 2 ? SB_RIGHT : SB_LEFT, 25); endBreak(); }
+  EQ(G(SB_G_SETS_L), 2); EQ(G(SB_G_SETS_R), 2);
+  taps(SB_LEFT, 14); EQ(G(SB_G_OVER), 0); tap(SB_LEFT);
+  EQ(G(SB_G_OVER), 1); EQ(G(SB_G_WINNER), 0);           // the fifth set ends at 15
+}
+
+static void pickleball() {
+  start("Pickleball");
+  EQ(G(SB_G_SERVER), 0); EQ(G(SB_G_SERVER_NUM), 2);     // 0-0-2
+  tap(SB_RIGHT); EQ(G(SB_G_PTS_R), 0); EQ(G(SB_G_SERVER), 1); EQ(G(SB_G_SERVER_NUM), 1);   // side out
+  tap(SB_RIGHT); EQ(G(SB_G_PTS_R), 1);
+  tap(SB_LEFT); EQ(G(SB_G_SERVER), 1); EQ(G(SB_G_SERVER_NUM), 2); EQ(G(SB_G_PTS_L), 0);
+  tap(SB_LEFT); EQ(G(SB_G_SERVER), 0); EQ(G(SB_G_SERVER_NUM), 1);
+  taps(SB_LEFT, 11); EQ(G(SB_G_OVER), 1); EQ(G(SB_G_WINNER), 0);
+}
+
+static void tennis() {
+  start("Tennis");
+  taps(SB_LEFT, 4); EQ(G(SB_G_GAMES_L), 1); EQ(G(SB_G_SERVER), 1);
+  taps(SB_LEFT, 3); taps(SB_RIGHT, 3);                  // deuce
+  tap(SB_LEFT); EQ(G(SB_G_PTS_L), 4); tap(SB_RIGHT); EQ(G(SB_G_PTS_L), 3); EQ(G(SB_G_PTS_R), 3);
+  taps(SB_RIGHT, 2); EQ(G(SB_G_GAMES_R), 1);
+  for (int i = 0; i < 5; i++) { taps(SB_LEFT, 4); taps(SB_RIGHT, 4); }   // 6-6
+  EQ(G(SB_G_GAMES_L), 6); EQ(G(SB_G_GAMES_R), 6); EQ(G(SB_G_TIEBREAK), 1);
+  int first = G(SB_G_SERVER);
+  tap(SB_LEFT); EQ(G(SB_G_SERVER), first ^ 1); tap(SB_LEFT); EQ(G(SB_G_SERVER), first ^ 1); tap(SB_LEFT); EQ(G(SB_G_SERVER), first);
+  taps(SB_LEFT, 4); EQ(G(SB_G_SETS_L), 1); EQ(G(SB_G_TIEBREAK), 0); EQ(G(SB_G_GAMES_L), 0);
+  for (int i = 0; i < 6; i++) taps(SB_LEFT, 4);
+  EQ(G(SB_G_OVER), 1); EQ(G(SB_G_WINNER), 0);
+  start("Padel");
+  taps(SB_LEFT, 3); taps(SB_RIGHT, 3); tap(SB_RIGHT); EQ(G(SB_G_GAMES_R), 1);   // golden point
+}
+
+static void soccer() {
+  start("Soccer");
+  EQ(G(SB_G_RUNNING), 0); tap(SB_BAR); EQ(G(SB_G_RUNNING), 1);
+  tap(SB_LEFT); EQ(G(SB_G_PTS_L), 1);
+  run(10 * 60000); EQ(G(SB_G_CLOCK_S), 600);
+  run(35 * 60000 + 90000); EQ(G(SB_G_RUNNING), 1); EQ(G(SB_G_CLOCK_S), 46 * 60 + 30);   // added time
+  tap(SB_BAR); EQ(G(SB_G_RUNNING), 0);
+  tap(SB_BAR); EQ(G(SB_G_PERIOD), 1); EQ(G(SB_G_CLOCK_S), 45 * 60); EQ(G(SB_G_RUNNING), 0);
+  hold(SB_LEFT); EQ(G(SB_G_PERIOD), 0); EQ(G(SB_G_CLOCK_S), 46 * 60 + 30);       // undo goes back a half
+  tap(SB_BAR); tap(SB_BAR); run(45 * 60000 + 1000); tap(SB_BAR); tap(SB_BAR);
+  EQ(G(SB_G_OVER), 1); EQ(G(SB_G_WINNER), 0);
+}
+
+static void basketball() {
+  start("Basketball");
+  tap(SB_LEFT); EQ(G(SB_G_PTS_L), 0); run(1600); EQ(G(SB_G_PTS_L), 2);
+  taps(SB_LEFT, 2); run(1600); EQ(G(SB_G_PTS_L), 5);
+  taps(SB_RIGHT, 3); run(1600); EQ(G(SB_G_PTS_R), 1);
+  taps(SB_RIGHT, 4); run(1600); EQ(G(SB_G_PTS_R), 1);  // the fourth press cancels
+  hold(SB_RIGHT); EQ(G(SB_G_PTS_R), 0);
+  tap(SB_BAR); run(60000); EQ(G(SB_G_CLOCK_S), 9 * 60);
+  run(9 * 60000 + 500); EQ(G(SB_G_RUNNING), 0); EQ(G(SB_G_CLOCK_S), 0);
+  tap(SB_BAR); EQ(G(SB_G_PERIOD), 1); EQ(G(SB_G_CLOCK_S), 600);
+}
+
+static void chess() {
+  start("Chess clock");
+  tap(SB_RIGHT); EQ(G(SB_G_TURN), 0); run(30000); EQ(G(SB_G_CHESS_L_S), 270); EQ(G(SB_G_CHESS_R_S), 300);
+  tap(SB_RIGHT); EQ(G(SB_G_TURN), 0);                   // not your turn
+  tap(SB_LEFT); EQ(G(SB_G_TURN), 1); run(10000); EQ(G(SB_G_CHESS_R_S), 290);
+  tap(SB_BAR); run(60000); EQ(G(SB_G_CHESS_R_S), 290);  // paused
+  tap(SB_BAR); run(291000); EQ(G(SB_G_OVER), 1); EQ(G(SB_G_WINNER), 0);
+}
+
+static void baseball() {
+  start("Baseball");
+  tap(SB_LEFT); taps(SB_BAR, 3); EQ(G(SB_G_HALF), 1); EQ(G(SB_G_OUTS), 0);
+  taps(SB_BAR, 3); EQ(G(SB_G_INNING), 2); EQ(G(SB_G_HALF), 0);
+  for (int i = 0; i < 7 * 6; i++) tap(SB_BAR);          // through the 8th
+  EQ(G(SB_G_INNING), 9); taps(SB_BAR, 3); EQ(G(SB_G_HALF), 1); EQ(G(SB_G_OVER), 0);   // away leads 1-0
+  tap(SB_RIGHT); EQ(G(SB_G_OVER), 0); tap(SB_RIGHT); EQ(G(SB_G_OVER), 1); EQ(G(SB_G_WINNER), 1);   // walk-off
+  start("Softball");
+  tap(SB_RIGHT);
+  for (int i = 0; i < 6 * 6 + 3; i++) tap(SB_BAR);      // home leads after the top of the 7th
+  EQ(G(SB_G_OVER), 1); EQ(G(SB_G_WINNER), 1);
+}
+
+static void menuAndSave() {
+  start("Table tennis");
+  taps(SB_LEFT, 3);
+  hold(SB_BAR); EQ(G(SB_G_MENU), 1);
+  tap(SB_RIGHT); tap(SB_BAR); EQ(G(SB_G_MENU), 2);      // NEW GAME, then SPORT
+  tap(SB_RIGHT); tap(SB_BAR); EQ(G(SB_G_MENU), 0); EQ(sb_sport(), 1); EQ(G(SB_G_PTS_L), 0);
+  run(2000); taps(SB_RIGHT, 7);
+  uint8_t buf[256]; int n = sb_save(buf, sizeof buf); CHECK(n > 0);
+  sb_init(); EQ(sb_sport(), 0);
+  EQ(sb_load(buf, n), 1); EQ(sb_sport(), 1); EQ(G(SB_G_PTS_R), 7);
+  buf[0] ^= 0x55; EQ(sb_load(buf, n), 0);
+}
+
+static void everySportDraws() {
+  for (int i = 0; i < sb_sport_count(); i++) {
+    sb_init(); T += 5000; sb_tick(T); sb_select(i); run(2000);
+    tap(SB_LEFT); tap(SB_RIGHT); tap(SB_BAR); run(2000);
+    const uint8_t *f = sb_frame(); int lit = 0;
+    for (int k = 0; k < SB_W * SB_H * 3; k += 3) lit += (f[k] | f[k + 1] | f[k + 2]) != 0;
+    CHECK(lit > 40);
+    CHECK(strlen(sb_sport_name(i)) > 0 && strlen(sb_sport_note(i)) > 10);
+  }
+}
+
+// ---------------------------------------------------------------- pictures
+static void dump(const char *dir, const char *name) {
+  std::string p = std::string(dir) + "/" + name + ".rgb";
+  FILE *f = fopen(p.c_str(), "wb"); if (!f) { printf("cannot write %s\n", p.c_str()); return; }
+  fwrite(sb_frame(), 1, SB_W * SB_H * 3, f); fclose(f);
+}
+static void settle() { T = (T / 800 + 1) * 800 + 400; sb_tick(T); }   // a moment when blinking things are lit
+
+static void pictures(const char *d) {
+  start("Table tennis"); for (int i = 0; i < 9; i++) { tap(SB_LEFT); if (i < 7) tap(SB_RIGHT); }
+  hold(SB_BAR); hold(SB_BAR);
+  { // one set to the left first
+    start("Table tennis"); taps(SB_LEFT, 11); endBreak(); taps(SB_RIGHT, 11); endBreak();
+    taps(SB_LEFT, 9); taps(SB_RIGHT, 7); settle(); dump(d, "table-tennis");
+  }
+  start("Tennis"); for (int i = 0; i < 3; i++) taps(SB_LEFT, 4); for (int i = 0; i < 2; i++) taps(SB_RIGHT, 4);
+  taps(SB_LEFT, 3); taps(SB_RIGHT, 4); settle(); dump(d, "tennis");
+  start("Soccer"); tap(SB_BAR); taps(SB_LEFT, 2); tap(SB_RIGHT); run(27 * 60000 + 14000); settle(); dump(d, "soccer");
+  start("Basketball"); tap(SB_BAR);
+  for (int i = 0; i < 21; i++) { tap(SB_LEFT); run(1600); tap(SB_RIGHT); tap(SB_RIGHT); run(1600); }
+  tap(SB_LEFT); tap(SB_LEFT); settle(); dump(d, "basketball");
+  start("Chess clock"); tap(SB_RIGHT); run(47000); tap(SB_LEFT); run(81000); tap(SB_RIGHT); run(5000); settle(); dump(d, "chess-clock");
+  start("Baseball"); taps(SB_LEFT, 3); taps(SB_RIGHT, 2); for (int i = 0; i < 4 * 6 + 3 + 2; i++) tap(SB_BAR); settle(); dump(d, "baseball");
+  start("Volleyball"); taps(SB_LEFT, 25); endBreak(); for (int i = 0; i < 23; i++) { tap(SB_LEFT); tap(SB_RIGHT); } tap(SB_LEFT); settle(); dump(d, "volleyball");
+  start("Pickleball"); tap(SB_RIGHT); taps(SB_RIGHT, 6); tap(SB_LEFT); tap(SB_LEFT); taps(SB_LEFT, 4); tap(SB_RIGHT); settle(); dump(d, "pickleball");
+  start("Countdown"); tap(SB_BAR); run(83000); settle(); dump(d, "countdown");
+  start("Table tennis"); hold(SB_BAR); tap(SB_RIGHT); tap(SB_BAR); taps(SB_RIGHT, 7); settle(); dump(d, "menu-sport");
+  start("Table tennis"); hold(SB_BAR); taps(SB_RIGHT, 2); settle(); dump(d, "menu-option");
+  start("Badminton"); taps(SB_LEFT, 21); endBreak(); taps(SB_LEFT, 21); settle(); dump(d, "win");
+}
+
+int main(int argc, char **argv) {
+  if (argc > 1) { pictures(argv[1]); return 0; }
+  tableTennis(); undoAndSwap(); badminton(); volleyball(); pickleball(); tennis(); soccer(); basketball();
+  chess(); baseball(); menuAndSave(); everySportDraws();
+  printf("%d sports, %d checks, %d failed\n", sb_sport_count(), checks, fails);
+  return fails ? 1 : 0;
+}

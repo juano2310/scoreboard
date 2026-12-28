@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "scoreboard")(type "KiCad")(uri "${KIPRJMOD}/scoreboard.pretty")(options "")(descr "Scoreboard button board footprints"))
+)

@@ -1,0 +1,735 @@
+// Scoreboard core. See sb_core.h. No heap, no library calls: it builds for the ESP32, a PC and
+// WebAssembly from this one file.
+#include "sb_core.h"
+#include "sb_fonts.h"
+#include "sb_sports.h"
+
+namespace {
+
+const uint32_t HOLD_MS = 650;        // a press this long is a hold
+const uint32_t CHOOSE_MS = 1500;     // the value chooser commits after this long without a press
+const uint32_t SET_BREAK_MS = 5000;  // a finished set stays on screen this long
+const uint32_t CARD_MS = 1500;       // the sport's name after choosing it
+const int UNDO_N = 16;
+
+// Everything that makes up the game in progress. Saved as it is, so keep it plain.
+struct Game {
+  uint8_t ver, sport, opt[2], swap, colors, bright, pad;
+  int16_t p[NP];
+  int16_t pts[2];
+  uint8_t sets[2], games[2];
+  uint8_t hist[5][2], nhist;
+  uint8_t server, first, serverNum, tiebreak, tbFirst, setBreak;
+  uint8_t period, running, periodEnd, over;
+  int8_t winner;                     // -1 none, 0 or 1, 2 = draw
+  int8_t turn;                       // chess: whose clock runs, -1 before the first move
+  uint16_t moves;
+  uint8_t inning, half, outs, pad2;
+  uint32_t clock;                    // ms played in this period; for the countdown, ms left
+  uint32_t chess[2];                 // ms left
+};
+const uint8_t GAME_VER = 3;
+
+Game g;
+Game undoBuf[UNDO_N];
+int undoN;
+
+uint32_t nowMs, lastMs, changes;
+struct Btn { uint8_t down, fired; uint32_t t0; } btn[3];
+uint8_t fb[SB_W * SB_H * 3];
+int8_t pend[2];
+uint32_t pendT[2];
+uint32_t breakUntil, cardUntil;
+uint8_t sndQ[8]; int sndN;
+
+enum { M_NEXT, M_NEW, M_SPORT, M_OPT0, M_OPT1, M_SWAP, M_COLORS, M_BRIGHT, M_EXIT };
+uint8_t menu;                        // 0 game, 1 menu, 2 choosing a sport
+uint8_t mItems[10]; int mCount, mItem, mSport;
+
+// ------------------------------------------------------------------ small helpers
+const Sport &sp() { return SPORTS[g.sport]; }
+void snd(int s) { if (sndN < 8) sndQ[sndN++] = (uint8_t)s; }
+void touch() { changes++; }
+int nValues() { int n = 0; while (n < 4 && sp().values[n]) n++; return n; }
+
+void copyGame(Game &d, const Game &s) {
+  const uint8_t *a = (const uint8_t *)&s; uint8_t *b = (uint8_t *)&d;
+  for (unsigned i = 0; i < sizeof(Game); i++) b[i] = a[i];
+}
+
+void pushUndo() {
+  if (undoN == UNDO_N) { for (int i = 1; i < UNDO_N; i++) copyGame(undoBuf[i - 1], undoBuf[i]); undoN--; }
+  copyGame(undoBuf[undoN++], g);
+}
+
+void applyOptions() {
+  const Sport &S = sp();
+  for (int i = 0; i < NP; i++) g.p[i] = S.p[i];
+  for (int k = 0; k < 2; k++) {
+    const Opt &o = S.opt[k];
+    if (!o.label) continue;
+    if (g.opt[k] >= o.n) g.opt[k] = 0;
+    g.p[o.param] = o.v[g.opt[k]];
+  }
+}
+
+void resetGame() {
+  const Sport &S = sp();
+  g.pts[0] = g.pts[1] = 0; g.sets[0] = g.sets[1] = 0; g.games[0] = g.games[1] = 0; g.nhist = 0;
+  g.server = g.first = 0; g.serverNum = S.servers == 2 ? 2 : 1;
+  g.tiebreak = g.tbFirst = g.setBreak = 0;
+  g.period = 0; g.running = 0; g.periodEnd = 0; g.over = 0; g.winner = -1;
+  g.turn = -1; g.moves = 0; g.inning = 1; g.half = 0; g.outs = 0;
+  g.clock = S.kind == K_TIMER ? (uint32_t)g.p[P_MINUTES] * 60000u : 0;
+  g.chess[0] = g.chess[1] = (uint32_t)g.p[P_MINUTES] * 60000u;
+  pend[0] = pend[1] = -1; breakUntil = 0;
+}
+
+void undo() {
+  if (!undoN) { snd(SB_SND_TICK); return; }
+  Game c; copyGame(c, g);
+  copyGame(g, undoBuf[--undoN]);
+  // settings are not part of the game: keep them as they are now
+  g.opt[0] = c.opt[0]; g.opt[1] = c.opt[1]; g.swap = c.swap; g.colors = c.colors; g.bright = c.bright;
+  for (int i = 0; i < NP; i++) g.p[i] = c.p[i];
+  // time does not run backwards, unless the undo crosses a period change
+  if (sp().kind == K_TIMED && g.period == c.period && !c.over) { g.clock = c.clock; g.running = c.running; g.periodEnd = c.periodEnd; }
+  pend[0] = pend[1] = -1; breakUntil = 0;
+  if (g.setBreak) breakUntil = nowMs + SET_BREAK_MS;
+  snd(SB_SND_UNDO); touch();
+}
+
+// ------------------------------------------------------------------ rally sports
+int setTarget() {
+  int idx = g.sets[0] + g.sets[1], t = g.p[P_TARGET];
+  if (g.p[P_LAST] && g.p[P_BESTOF] > 1 && idx == g.p[P_BESTOF] - 1) t = g.p[P_LAST];
+  return t;
+}
+
+int rotServer() {
+  int n = g.p[P_SERVEN] > 0 ? g.p[P_SERVEN] : 1;
+  if (g.p[P_TARGET] >= 21 && n == 2) n = 5;            // the old 21-point table tennis game
+  int T = setTarget(), total = g.pts[0] + g.pts[1];
+  if (T > 0 && g.pts[0] >= T - 1 && g.pts[1] >= T - 1) {
+    int base = (2 * (T - 1)) / n;
+    return g.first ^ ((base + total - 2 * (T - 1)) & 1);
+  }
+  return g.first ^ ((total / n) & 1);
+}
+
+void nextSet() {
+  const Sport &S = sp();
+  g.setBreak = 0; breakUntil = 0;
+  g.pts[0] = g.pts[1] = 0;
+  if (S.serve == SV_ROTATE || S.serve == SV_SIDEOUT) { g.first ^= 1; g.server = g.first; }
+  g.serverNum = S.servers == 2 ? 2 : 1;
+  touch();
+}
+
+void rallyWon(int s) {
+  const Sport &S = sp();
+  if (S.serve == SV_SIDEOUT && g.server != s) {        // the server lost the rally: no point
+    pushUndo();
+    if (S.servers == 2 && g.serverNum == 1) g.serverNum = 2;
+    else { g.server = (uint8_t)s; g.serverNum = 1; }
+    snd(SB_SND_TICK); touch(); return;
+  }
+  pushUndo();
+  if (g.pts[s] < 999) g.pts[s]++;
+  if (S.serve == SV_WINNER) g.server = (uint8_t)s;
+  else if (S.serve == SV_ROTATE) g.server = (uint8_t)rotServer();
+  int t = setTarget(), o = s ^ 1;
+  bool win = t > 0 && g.pts[s] >= t &&
+             (g.pts[s] - g.pts[o] >= g.p[P_MARGIN] || (g.p[P_CAP] && g.pts[s] >= t + g.p[P_CAP]));
+  touch();
+  if (!win) { snd(SB_SND_POINT); return; }
+  g.sets[s]++;
+  if (g.nhist < 5) {
+    g.hist[g.nhist][0] = (uint8_t)(g.pts[0] > 255 ? 255 : g.pts[0]);
+    g.hist[g.nhist][1] = (uint8_t)(g.pts[1] > 255 ? 255 : g.pts[1]);
+    g.nhist++;
+  }
+  if (g.sets[s] > g.p[P_BESTOF] / 2) { g.over = 1; g.winner = (int8_t)s; snd(SB_SND_WIN); }
+  else { g.setBreak = 1; breakUntil = nowMs + SET_BREAK_MS; snd(SB_SND_SET); }
+}
+
+// ------------------------------------------------------------------ tennis and padel
+void tennisSetWon(int s) {
+  if (g.nhist < 5) { g.hist[g.nhist][0] = g.games[0]; g.hist[g.nhist][1] = g.games[1]; g.nhist++; }
+  g.sets[s]++; g.games[0] = g.games[1] = 0;
+  if (g.sets[s] > g.p[P_BESTOF] / 2) { g.over = 1; g.winner = (int8_t)s; snd(SB_SND_WIN); }
+  else snd(SB_SND_SET);
+}
+
+void tennisPoint(int s) {
+  pushUndo(); touch();
+  int o = s ^ 1;
+  g.pts[s]++;
+  if (g.tiebreak) {
+    if (g.pts[s] >= 7 && g.pts[s] - g.pts[o] >= 2) {
+      g.games[s]++; g.pts[0] = g.pts[1] = 0; g.tiebreak = 0;
+      g.server = g.tbFirst ^ 1;
+      tennisSetWon(s);
+    } else {
+      g.server = g.tbFirst ^ (((g.pts[0] + g.pts[1] + 1) / 2) & 1);
+      snd(SB_SND_POINT);
+    }
+    return;
+  }
+  bool win = g.pts[s] >= 4 && (g.pts[s] - g.pts[o] >= 2 || g.p[P_GOLDEN]);
+  if (!win) {
+    if (g.pts[0] >= 4 && g.pts[0] == g.pts[1]) g.pts[0] = g.pts[1] = 3;   // back to deuce
+    snd(SB_SND_POINT); return;
+  }
+  g.games[s]++; g.pts[0] = g.pts[1] = 0; g.server ^= 1;
+  if (g.games[s] >= 6 && g.games[s] - g.games[o] >= 2) tennisSetWon(s);
+  else if (g.games[0] == 6 && g.games[1] == 6) { g.tiebreak = 1; g.tbFirst = g.server; snd(SB_SND_POINT); }
+  else snd(SB_SND_POINT);
+}
+
+// ------------------------------------------------------------------ sports with a clock
+uint32_t periodMs() { return (uint32_t)g.p[P_MINUTES] * 60000u; }
+
+void nextPeriod() {
+  pushUndo(); touch();
+  pend[0] = pend[1] = -1;
+  if (g.period + 1 < g.p[P_PERIODS]) {
+    g.period++; g.clock = 0; g.running = 0; g.periodEnd = 0; snd(SB_SND_TICK);
+  } else {
+    g.running = 0; g.over = 1;
+    g.winner = g.pts[0] > g.pts[1] ? 0 : g.pts[1] > g.pts[0] ? 1 : 2;
+    snd(SB_SND_WIN);
+  }
+}
+
+void timedScore(int s) {
+  int nv = nValues();
+  if (nv <= 1) {
+    pushUndo(); g.pts[s] += sp().values[0] ? sp().values[0] : 1;
+    if (g.pts[s] > 999) g.pts[s] = 999;
+    snd(SB_SND_POINT); touch(); return;
+  }
+  pend[s] = (int8_t)(pend[s] < 0 ? 0 : (pend[s] + 1) % (nv + 1));   // the last step is "cancel"
+  pendT[s] = nowMs; snd(SB_SND_TICK);
+}
+
+void commitPending(int s) {
+  int nv = nValues(), i = pend[s];
+  pend[s] = -1;
+  if (i < 0 || i >= nv) return;
+  pushUndo(); g.pts[s] += sp().values[i];
+  if (g.pts[s] > 999) g.pts[s] = 999;
+  snd(SB_SND_POINT); touch();
+}
+
+void timedBar() {
+  if (g.periodEnd && !g.running) { nextPeriod(); return; }
+  g.running ^= 1; snd(SB_SND_TICK); touch();
+}
+
+// ------------------------------------------------------------------ chess clock
+void chessPress(int s) {
+  if (g.turn < 0) { g.turn = (int8_t)(s ^ 1); g.running = 1; snd(SB_SND_TICK); touch(); return; }
+  if (g.turn != s || !g.running) return;
+  g.chess[s] += (uint32_t)g.p[P_INC] * 1000u;
+  g.turn = (int8_t)(s ^ 1); g.moves++; snd(SB_SND_TICK); touch();
+}
+
+// ------------------------------------------------------------------ baseball
+void baseRun(int s) {
+  pushUndo(); touch();
+  if (g.pts[s] < 999) g.pts[s]++;
+  snd(SB_SND_POINT);
+  if (s == 1 && g.half == 1 && g.inning >= g.p[P_PERIODS] && g.pts[1] > g.pts[0]) { g.over = 1; g.winner = 1; snd(SB_SND_WIN); }
+}
+
+void baseOut() {
+  pushUndo(); touch();
+  if (++g.outs < 3) { snd(SB_SND_TICK); return; }
+  g.outs = 0;
+  bool last = g.inning >= g.p[P_PERIODS];
+  if (g.half == 0) {
+    if (last && g.pts[1] > g.pts[0]) { g.over = 1; g.winner = 1; snd(SB_SND_WIN); }
+    else { g.half = 1; snd(SB_SND_SET); }
+  } else {
+    if (last && g.pts[0] != g.pts[1]) { g.over = 1; g.winner = g.pts[0] > g.pts[1] ? 0 : 1; snd(SB_SND_WIN); }
+    else { g.half = 0; g.inning++; snd(SB_SND_SET); }
+  }
+}
+
+// ------------------------------------------------------------------ menu
+void buildMenu() {
+  const Sport &S = sp();
+  mCount = 0;
+  if (S.kind == K_TIMED && !g.over) mItems[mCount++] = M_NEXT;
+  mItems[mCount++] = M_NEW; mItems[mCount++] = M_SPORT;
+  if (S.opt[0].label) mItems[mCount++] = M_OPT0;
+  if (S.opt[1].label) mItems[mCount++] = M_OPT1;
+  if (S.kind != K_TIMER) mItems[mCount++] = M_SWAP;
+  mItems[mCount++] = M_COLORS; mItems[mCount++] = M_BRIGHT; mItems[mCount++] = M_EXIT;
+}
+
+void newGame() { pushUndo(); applyOptions(); resetGame(); snd(SB_SND_SET); touch(); }
+
+void selectSport(int i) {
+  if (i < 0 || i >= SPORT_COUNT) return;
+  g.sport = (uint8_t)i; g.opt[0] = g.opt[1] = 0;
+  applyOptions(); resetGame(); undoN = 0;
+  cardUntil = nowMs + CARD_MS; touch();
+}
+
+void menuTap(int id) {
+  if (menu == 2) {                                     // choosing a sport
+    if (id == SB_LEFT) mSport = (mSport + SPORT_COUNT - 1) % SPORT_COUNT;
+    else if (id == SB_RIGHT) mSport = (mSport + 1) % SPORT_COUNT;
+    else { selectSport(mSport); menu = 0; snd(SB_SND_SET); return; }
+    snd(SB_SND_TICK); return;
+  }
+  if (id == SB_LEFT) { mItem = (mItem + mCount - 1) % mCount; snd(SB_SND_TICK); return; }
+  if (id == SB_RIGHT) { mItem = (mItem + 1) % mCount; snd(SB_SND_TICK); return; }
+  const Sport &S = sp();
+  switch (mItems[mItem]) {
+    case M_NEXT: nextPeriod(); menu = 0; break;
+    case M_NEW: newGame(); menu = 0; break;
+    case M_SPORT: menu = 2; mSport = g.sport; snd(SB_SND_TICK); break;
+    case M_OPT0: case M_OPT1: {
+      int k = mItems[mItem] == M_OPT0 ? 0 : 1;
+      const Opt &o = S.opt[k];
+      g.opt[k] = (uint8_t)((g.opt[k] + 1) % o.n);
+      g.p[o.param] = o.v[g.opt[k]];
+      // a new length only reaches a clock that has not started
+      if (S.kind == K_CHESS && g.turn < 0) g.chess[0] = g.chess[1] = (uint32_t)g.p[P_MINUTES] * 60000u;
+      if (S.kind == K_TIMER && !g.running) g.clock = (uint32_t)g.p[P_MINUTES] * 60000u;
+      snd(SB_SND_TICK); touch(); break;
+    }
+    case M_SWAP: g.swap ^= 1; snd(SB_SND_TICK); touch(); break;
+    case M_COLORS: g.colors = (uint8_t)((g.colors + 1) % 4); snd(SB_SND_TICK); touch(); break;
+    case M_BRIGHT: g.bright = (uint8_t)((g.bright + 1) % 4); snd(SB_SND_TICK); touch(); break;
+    default: menu = 0; snd(SB_SND_TICK); break;
+  }
+}
+
+// ------------------------------------------------------------------ buttons
+// The left button always belongs to whatever is drawn on the left.
+int teamOf(int id) { int s = id == SB_LEFT ? 0 : 1; return g.swap ? s ^ 1 : s; }
+
+void onTap(int id) {
+  if (menu) { menuTap(id); return; }
+  if (cardUntil) { cardUntil = 0; return; }
+  const Sport &S = sp();
+  if (g.over) { if (id == SB_BAR) newGame(); return; }
+  if (g.setBreak) { nextSet(); snd(SB_SND_TICK); return; }
+  switch (S.kind) {
+    case K_RALLY: if (id != SB_BAR) rallyWon(teamOf(id)); break;
+    case K_TENNIS: if (id != SB_BAR) tennisPoint(teamOf(id)); break;
+    case K_TIMED: if (id == SB_BAR) timedBar(); else timedScore(teamOf(id)); break;
+    case K_CHESS:
+      if (id == SB_BAR) { if (g.turn >= 0) { g.running ^= 1; snd(SB_SND_TICK); touch(); } }
+      else chessPress(teamOf(id));
+      break;
+    case K_BASE: if (id == SB_BAR) baseOut(); else baseRun(teamOf(id)); break;
+    case K_TIMER:
+      if (id == SB_BAR) {
+        if (g.clock == 0) g.clock = (uint32_t)g.p[P_MINUTES] * 60000u;
+        else g.running ^= 1;
+        snd(SB_SND_TICK); touch();
+      } else if (!g.running) {
+        if (id == SB_LEFT && g.clock > 60000u) g.clock -= 60000u;
+        if (id == SB_RIGHT && g.clock < 99u * 60000u) g.clock += 60000u;
+        snd(SB_SND_TICK); touch();
+      }
+      break;
+  }
+}
+
+void onHold(int id) {
+  if (id == SB_BAR) {
+    if (menu) { menu = 0; snd(SB_SND_TICK); return; }
+    cardUntil = 0; buildMenu(); mItem = 0; menu = 1; snd(SB_SND_TICK); return;
+  }
+  if (menu) return;
+  undo();
+}
+
+// ------------------------------------------------------------------ time
+void advance(uint32_t dt) {
+  const Sport &S = sp();
+  for (int s = 0; s < 2; s++)
+    if (pend[s] >= 0 && nowMs - pendT[s] >= CHOOSE_MS) commitPending(s);
+  if (g.setBreak && nowMs >= breakUntil) nextSet();
+  if (cardUntil && nowMs >= cardUntil) cardUntil = 0;
+  if (g.over) return;
+  if (S.kind == K_TIMED && g.running) {
+    uint32_t len = periodMs();
+    g.clock += dt;
+    if (S.down) {
+      if (g.clock >= len) { g.clock = len; g.running = 0; g.periodEnd = 1; snd(SB_SND_HORN); touch(); }
+    } else if (g.clock >= len && !g.periodEnd) { g.periodEnd = 1; snd(SB_SND_HORN); touch(); }
+  } else if (S.kind == K_CHESS && g.running && g.turn >= 0) {
+    uint32_t &t = g.chess[g.turn];
+    if (t > dt) t -= dt;
+    else { t = 0; g.running = 0; g.over = 1; g.winner = (int8_t)(g.turn ^ 1); snd(SB_SND_HORN); touch(); }
+  } else if (S.kind == K_TIMER && g.running) {
+    if (g.clock > dt) g.clock -= dt;
+    else { g.clock = 0; g.running = 0; snd(SB_SND_HORN); touch(); }
+  }
+}
+
+int clockSeconds() {
+  const Sport &S = sp();
+  if (S.kind == K_TIMER) return (int)((g.clock + 999) / 1000);
+  uint32_t len = periodMs();
+  if (S.down) return (int)((len - g.clock + 999) / 1000);
+  return (int)(((uint32_t)g.period * len + g.clock) / 1000);
+}
+
+// ------------------------------------------------------------------ drawing
+const uint8_t BONE[3] = {242, 241, 236};
+const uint8_t DIM[3] = {96, 95, 88};
+const uint8_t FAINT[3] = {44, 44, 40};
+const uint8_t PAL[4][2][3] = {
+  {{255, 106, 61}, {87, 166, 255}},    // orange and blue
+  {{255, 60, 60}, {60, 220, 110}},     // red and green
+  {{255, 205, 40}, {190, 110, 255}},   // yellow and violet
+  {{242, 241, 236}, {242, 241, 236}},  // both white
+};
+
+void px(int x, int y, const uint8_t *c) {
+  if (x < 0 || y < 0 || x >= SB_W || y >= SB_H) return;
+  uint8_t *p = fb + (y * SB_W + x) * 3; p[0] = c[0]; p[1] = c[1]; p[2] = c[2];
+}
+void rect(int x, int y, int w, int h, const uint8_t *c) {
+  for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) px(x + i, y + j, c);
+}
+int len(const char *s) { int n = 0; while (s && s[n]) n++; return n; }
+
+void glyph(int x, int y, char ch, const uint8_t *c, bool small) {
+  if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
+  if (ch < 32 || ch > 95) ch = '?';
+  if (small) { const uint8_t *r = SB_FONT_4X6[ch - 32]; for (int j = 0; j < 6; j++) for (int i = 0; i < 4; i++) if (r[j] & (0x80 >> i)) px(x + i, y + j, c); }
+  else { const uint8_t *r = SB_FONT_5X7[ch - 32]; for (int j = 0; j < 7; j++) for (int i = 0; i < 5; i++) if (r[j] & (0x80 >> i)) px(x + i, y + j, c); }
+}
+void text(int x, int y, const char *s, const uint8_t *c, bool small) {
+  int adv = small ? 4 : 5;
+  for (int i = 0; s && s[i]; i++) glyph(x + i * adv, y, s[i], c, small);
+}
+// centred on cx; the glyphs carry one blank column on their right
+void textC(int cx, int y, const char *s, const uint8_t *c, bool small) {
+  int adv = small ? 4 : 5;
+  text(cx - (len(s) * adv - 1) / 2, y, s, c, small);
+}
+void num(char *out, int v, int minDigits) {
+  char tmp[8]; int n = 0;
+  if (v < 0) v = 0;
+  do { tmp[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 7);
+  while (n < minDigits) tmp[n++] = '0';
+  for (int i = 0; i < n; i++) out[i] = tmp[n - 1 - i];
+  out[n] = 0;
+}
+void mmss(char *out, int sec) {
+  char a[8], b[8]; num(a, sec / 60, 1); num(b, sec % 60, 2);
+  int i = 0; for (int k = 0; a[k]; k++) out[i++] = a[k];
+  out[i++] = ':'; out[i++] = b[0]; out[i++] = b[1]; out[i] = 0;
+}
+
+// seven-segment glyphs with the outer corners left off; bit 0 = top, then clockwise, bit 6 = middle
+const uint8_t SEG[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+const uint8_t SEG_A = 0x77, SEG_D = 0x5E, SEG_DASH = 0x40;
+void seg(int x, int y, int w, int h, int t, uint8_t m, const uint8_t *c) {
+  int mid = (h - t) / 2;
+  if (m & 0x01) rect(x + 1, y, w - 2, t, c);
+  if (m & 0x40) rect(x + 1, y + mid, w - 2, t, c);
+  if (m & 0x08) rect(x + 1, y + h - t, w - 2, t, c);
+  if (m & 0x20) rect(x, y + 1, t, mid + t - 2, c);
+  if (m & 0x02) rect(x + w - t, y + 1, t, mid + t - 2, c);
+  if (m & 0x10) rect(x, y + mid + 1, t, h - mid - 2, c);
+  if (m & 0x04) rect(x + w - t, y + mid + 1, t, h - mid - 2, c);
+}
+const int BIG_W = 11, BIG_H = 21, BIG_T = 3, MED_W = 7, MED_H = 12, MED_T = 2, SCORE_Y = 9;
+int sideCx(int side) { return side == 0 ? 13 : 50; }
+
+void bigPair(int side, uint8_t a, uint8_t b, const uint8_t *c) {   // a = 0 draws one glyph, centred
+  int cx = sideCx(side);
+  if (!a) { seg(cx - BIG_W / 2, SCORE_Y, BIG_W, BIG_H, BIG_T, b, c); return; }
+  seg(cx - 12, SCORE_Y, BIG_W, BIG_H, BIG_T, a, c);
+  seg(cx + 1, SCORE_Y, BIG_W, BIG_H, BIG_T, b, c);
+}
+void score(int side, int v, const uint8_t *c) {
+  if (v == 1) seg(sideCx(side) - BIG_W / 2 - 4, SCORE_Y, BIG_W, BIG_H, BIG_T, SEG[1], c);   // a lone 1 sits in the middle
+  else if (v < 10) bigPair(side, 0, SEG[v], c);
+  else if (v < 100) bigPair(side, SEG[v / 10], SEG[v % 10], c);
+  else {
+    int x = sideCx(side) - 11;
+    seg(x, SCORE_Y + 4, MED_W, MED_H, MED_T, SEG[v / 100 % 10], c);
+    seg(x + 8, SCORE_Y + 4, MED_W, MED_H, MED_T, SEG[v / 10 % 10], c);
+    seg(x + 16, SCORE_Y + 4, MED_W, MED_H, MED_T, SEG[v % 10], c);
+  }
+}
+void plus(int side, int v, const uint8_t *c) {         // the value chooser: "+3", or "--" for cancel
+  int cx = sideCx(side);
+  if (v <= 0) { bigPair(side, SEG_DASH, SEG_DASH, c); return; }
+  rect(cx - 11, SCORE_Y + 9, 9, 3, c); rect(cx - 8, SCORE_Y + 6, 3, 9, c);
+  seg(cx + 1, SCORE_Y, BIG_W, BIG_H, BIG_T, SEG[v % 10], c);
+}
+
+bool blinkOn() { return (nowMs / 400) & 1; }
+// what is drawn on the left (0) or right (1) belongs to this team
+int teamAt(int side) { return g.swap ? side ^ 1 : side; }
+const uint8_t *teamColor(int team) { return PAL[g.colors & 3][team]; }
+
+void pips(int side, int n) {
+  const uint8_t *c = teamColor(teamAt(side));
+  for (int i = 0; i < n && i < 4; i++) rect(side == 0 ? 1 + i * 4 : 60 - i * 4, 1, 3, 3, c);
+}
+void serveDot(int side) { rect(side == 0 ? 27 : 33, 18, 4, 4, teamColor(teamAt(side))); }
+
+void drawRally() {
+  const Sport &S = sp();
+  for (int side = 0; side < 2; side++) {
+    int t = teamAt(side);
+    bool hide = (g.over && g.winner == t && !blinkOn()) ||
+                (g.setBreak && g.pts[t] > g.pts[t ^ 1] && !blinkOn());
+    if (!hide) score(side, g.pts[t], teamColor(t));
+    if (g.p[P_BESTOF] > 1) pips(side, g.sets[t]);
+    if (S.serve != SV_NONE && !g.over && !g.setBreak && g.server == t) {
+      serveDot(side);
+      if (S.servers == 2) { char n[2] = {(char)('0' + g.serverNum), 0}; text(30, 10, n, DIM, true); }
+    }
+  }
+  if (g.over) textC(32, 1, "WIN", teamColor(g.winner), true);
+  else if (g.setBreak) textC(32, 1, "SET", BONE, true);
+}
+
+void drawTennis() {
+  static const uint8_t PT[4][2] = {{0, 0x3F}, {0x06, 0x6D}, {0x4F, 0x3F}, {0x66, 0x3F}};   // 0 15 30 40
+  for (int side = 0; side < 2; side++) {
+    int t = teamAt(side), o = t ^ 1;
+    const uint8_t *c = teamColor(t);
+    pips(side, g.sets[t]);
+    if (g.over) { if (g.winner != t || blinkOn()) score(side, g.sets[t], c); continue; }
+    if (g.tiebreak) score(side, g.pts[t], c);
+    else if (g.pts[t] >= 4 && g.pts[t] > g.pts[o]) bigPair(side, SEG_A, SEG_D, c);
+    else { int i = g.pts[t] > 3 ? 3 : g.pts[t]; bigPair(side, PT[i][0], PT[i][1], c); }
+    if (g.server == t) serveDot(side);
+  }
+  if (g.over) { textC(32, 1, "WIN", teamColor(g.winner), true); return; }
+  char s[6] = {(char)('0' + g.games[teamAt(0)]), '-', (char)('0' + g.games[teamAt(1)]), 0};
+  textC(32, 0, s, BONE, false);
+  if (g.tiebreak) text(28, 10, "TB", DIM, true);
+}
+
+void drawTimed() {
+  const Sport &S = sp();
+  for (int side = 0; side < 2; side++) {
+    int t = teamAt(side);
+    const uint8_t *c = teamColor(t);
+    if (pend[t] >= 0) { int nv = nValues(); plus(side, pend[t] < nv ? S.values[pend[t]] : 0, BONE); continue; }
+    if (g.over && g.winner == t && !blinkOn()) continue;
+    score(side, g.pts[t], c);
+  }
+  char s[8]; mmss(s, clockSeconds());
+  textC(32, 0, s, g.running ? BONE : DIM, false);
+  char lab[4] = {S.plabel, (char)('1' + g.period), 0, 0};
+  if (g.over) { lab[0] = S.plabel == 'H' ? 'F' : 'E'; lab[1] = S.plabel == 'H' ? 'T' : 'N'; lab[2] = S.plabel == 'H' ? 0 : 'D'; }
+  if (g.over || !g.periodEnd || blinkOn()) text(1, 1, lab, g.over ? BONE : DIM, true);
+  if (!g.running && !g.over) { rect(58, 1, 1, 4, DIM); rect(60, 1, 1, 4, DIM); }       // pause mark
+}
+
+void drawChess() {
+  for (int side = 0; side < 2; side++) {
+    int t = teamAt(side), cx = side == 0 ? 16 : 48;
+    bool active = g.turn == t && !g.over;
+    const uint8_t *c = (active && g.running) || (g.over && g.winner == t) ? teamColor(t) : g.turn < 0 ? BONE : DIM;
+    int sec = (int)((g.chess[t] + 999) / 1000);
+    if (sec < 600) {                                   // M:SS in the larger digits
+      int x = cx - 13;
+      seg(x, 11, MED_W, MED_H, MED_T, SEG[sec / 60], c);
+      rect(x + 9, 14, 2, 2, c); rect(x + 9, 19, 2, 2, c);
+      seg(x + 12, 11, MED_W, MED_H, MED_T, SEG[sec % 60 / 10], c);
+      seg(x + 20, 11, MED_W, MED_H, MED_T, SEG[sec % 10], c);
+    } else { char s[8]; mmss(s, sec); textC(cx, 13, s, c, false); }
+    if (active) rect(cx - 13, 26, 27, 2, teamColor(t));
+    if (g.over && g.winner == t && blinkOn()) textC(cx, 26, "WIN", teamColor(t), true);
+  }
+  if (g.turn < 0) textC(32, 1, "PRESS TO START", DIM, true);
+  else if (g.over) textC(32, 1, "TIME", BONE, true);
+  else if (!g.running) textC(32, 1, "PAUSED", DIM, true);
+  else { char s[12] = "MOVE "; num(s + 5, g.moves / 2 + 1, 1); textC(32, 1, s, DIM, true); }
+}
+
+void drawBase() {
+  for (int side = 0; side < 2; side++) {
+    int t = teamAt(side);
+    if (g.over && g.winner == t && !blinkOn()) continue;
+    score(side, g.pts[t], teamColor(t));
+  }
+  if (g.over) { textC(32, 1, "FINAL", BONE, true); return; }
+  char s[4]; num(s, g.inning, 1);
+  int w = 7 + len(s) * 5, x = 32 - w / 2;
+  for (int i = 0; i < 3; i++) rect(x + (g.half ? i : 2 - i), 1 + i, 5 - 2 * (g.half ? i : 2 - i), 1, BONE);   // up = top
+  text(x + 7, 0, s, BONE, false);
+  for (int i = 0; i < 3; i++) rect(30, 11 + i * 6, 4, 4, i < g.outs ? BONE : FAINT);
+}
+
+void drawTimer() {
+  int sec = clockSeconds();
+  const uint8_t *c = g.running ? BONE : (g.clock == 0 && blinkOn()) ? PAL[0][0] : DIM;
+  int m = sec / 60, s = sec % 60, x = 5, y = 6;
+  seg(x, y, BIG_W, BIG_H, BIG_T, SEG[m / 10 % 10], c);
+  seg(x + 12, y, BIG_W, BIG_H, BIG_T, SEG[m % 10], c);
+  rect(x + 25, y + 5, 3, 3, c); rect(x + 25, y + 13, 3, 3, c);
+  seg(x + 30, y, BIG_W, BIG_H, BIG_T, SEG[s / 10], c);
+  seg(x + 42, y, BIG_W, BIG_H, BIG_T, SEG[s % 10], c);
+}
+
+void card(const char *top, const char *l1, const char *l2, const uint8_t *c2) {
+  if (top) text(1, 0, top, DIM, true);
+  if (l2 && l2[0]) { textC(32, 9, l1, BONE, false); textC(32, 19, l2, c2, false); }
+  else textC(32, 14, l1, BONE, false);
+}
+
+void drawMenu() {
+  char top[16];
+  if (menu == 2) {
+    char a[4], b[4]; num(a, mSport + 1, 2); num(b, SPORT_COUNT, 2);
+    int i = 0; const char *t = "SPORT ";
+    while (t[i]) { top[i] = t[i]; i++; }
+    top[i++] = a[0]; top[i++] = a[1]; top[i++] = '/'; top[i++] = b[0]; top[i++] = b[1]; top[i] = 0;
+    card(top, SPORTS[mSport].l1, SPORTS[mSport].l2, BONE);
+  } else {
+    const Sport &S = sp();
+    const char *l1 = "", *l2 = ""; char v[8]; v[0] = 0;
+    switch (mItems[mItem]) {
+      case M_NEXT: l1 = "NEXT"; l2 = S.plabel == 'H' ? "HALF" : S.plabel == 'Q' ? "QUARTER" : "PERIOD"; break;
+      case M_NEW: l1 = "NEW GAME"; break;
+      case M_SPORT: l1 = "SPORT"; l2 = S.l2[0] ? S.l2 : S.l1; break;
+      case M_OPT0: case M_OPT1: {
+        const Opt &o = S.opt[mItems[mItem] == M_OPT0 ? 0 : 1];
+        l1 = o.label;
+        if (o.param == P_GOLDEN) { const char *t = g.p[P_GOLDEN] ? "ON" : "OFF"; int i = 0; while (t[i]) { v[i] = t[i]; i++; } v[i] = 0; }
+        else num(v, g.p[o.param], 1);
+        l2 = v; break;
+      }
+      case M_SWAP: l1 = "SWAP"; l2 = "SIDES"; break;
+      case M_COLORS: l1 = "COLORS"; v[0] = (char)('1' + g.colors); v[1] = 0; l2 = v; break;
+      case M_BRIGHT: l1 = "BRIGHT"; v[0] = (char)('1' + g.bright); v[1] = 0; l2 = v; break;
+      default: l1 = "BACK"; break;
+    }
+    card("MENU", l1, l2, PAL[0][0]);
+    if (mItems[mItem] == M_COLORS) { rect(22, 28, 8, 2, PAL[g.colors][0]); rect(34, 28, 8, 2, PAL[g.colors][1]); }
+  }
+  text(0, 13, "<", DIM, false); text(60, 13, ">", DIM, false);
+}
+
+void render() {
+  for (unsigned i = 0; i < sizeof(fb); i++) fb[i] = 0;
+  if (menu) { drawMenu(); return; }
+  if (cardUntil) { card(0, sp().l1, sp().l2, BONE); return; }
+  switch (sp().kind) {
+    case K_RALLY: drawRally(); break;
+    case K_TENNIS: drawTennis(); break;
+    case K_TIMED: drawTimed(); break;
+    case K_CHESS: drawChess(); break;
+    case K_BASE: drawBase(); break;
+    default: drawTimer(); break;
+  }
+}
+
+}  // namespace
+
+// ==================================================================== public
+extern "C" {
+
+void sb_init(void) {
+  uint8_t *b = (uint8_t *)&g;
+  for (unsigned i = 0; i < sizeof(Game); i++) b[i] = 0;
+  g.ver = GAME_VER; g.bright = 2;
+  undoN = 0; sndN = 0; menu = 0; nowMs = lastMs = 0; changes = 0; cardUntil = 0;
+  for (int i = 0; i < 3; i++) { btn[i].down = 0; btn[i].fired = 0; btn[i].t0 = 0; }
+  applyOptions(); resetGame(); render();
+}
+
+void sb_button(int id, int down, uint32_t now) {
+  if (id < 0 || id > 2) return;
+  nowMs = now;
+  Btn &b = btn[id];
+  if (down && !b.down) { b.down = 1; b.fired = 0; b.t0 = now; }
+  else if (!down && b.down) { b.down = 0; if (!b.fired) onTap(id); }
+}
+
+void sb_tick(uint32_t now) {
+  uint32_t dt = now - lastMs;
+  if (lastMs == 0 || dt > 2000) dt = 0;                // first call, or the clock jumped
+  lastMs = now; nowMs = now;
+  for (int i = 0; i < 3; i++)
+    if (btn[i].down && !btn[i].fired && now - btn[i].t0 >= HOLD_MS) { btn[i].fired = 1; onHold(i); }
+  advance(dt);
+  render();
+}
+
+const uint8_t *sb_frame(void) { return fb; }
+int sb_sound(void) {
+  if (!sndN) return 0;
+  int s = sndQ[0];
+  for (int i = 1; i < sndN; i++) sndQ[i - 1] = sndQ[i];
+  sndN--; return s;
+}
+
+int sb_sport_count(void) { return SPORT_COUNT; }
+const char *sb_sport_name(int i) { return i >= 0 && i < SPORT_COUNT ? SPORTS[i].name : ""; }
+const char *sb_sport_group(int i) { return i >= 0 && i < SPORT_COUNT ? SPORTS[i].group : ""; }
+const char *sb_sport_note(int i) { return i >= 0 && i < SPORT_COUNT ? SPORTS[i].note : ""; }
+int sb_sport(void) { return g.sport; }
+void sb_select(int i) { selectSport(i); menu = 0; }
+void sb_new_game(void) { newGame(); }
+int sb_brightness(void) { return g.bright; }
+uint32_t sb_changes(void) { return changes; }
+
+int sb_save(uint8_t *buf, int cap) {
+  if (cap < (int)sizeof(Game)) return 0;
+  const uint8_t *a = (const uint8_t *)&g;
+  for (unsigned i = 0; i < sizeof(Game); i++) buf[i] = a[i];
+  return (int)sizeof(Game);
+}
+
+int sb_load(const uint8_t *buf, int n) {
+  if (n != (int)sizeof(Game) || buf[0] != GAME_VER || buf[1] >= SPORT_COUNT) return 0;
+  uint8_t *a = (uint8_t *)&g;
+  for (unsigned i = 0; i < sizeof(Game); i++) a[i] = buf[i];
+  g.running = 0;                                       // a clock never restarts on its own
+  g.colors &= 3; g.bright &= 3;
+  undoN = 0; pend[0] = pend[1] = -1; menu = 0; cardUntil = 0;
+  breakUntil = 0;                                      // a set break ends at the next tick
+  return 1;
+}
+
+int sb_get(int what) {
+  switch (what) {
+    case SB_G_PTS_L: return g.pts[0];
+    case SB_G_PTS_R: return g.pts[1];
+    case SB_G_SETS_L: return g.sets[0];
+    case SB_G_SETS_R: return g.sets[1];
+    case SB_G_GAMES_L: return g.games[0];
+    case SB_G_GAMES_R: return g.games[1];
+    case SB_G_SERVER: return g.server;
+    case SB_G_SERVER_NUM: return g.serverNum;
+    case SB_G_OVER: return g.over;
+    case SB_G_WINNER: return g.winner;
+    case SB_G_PERIOD: return g.period;
+    case SB_G_RUNNING: return g.running;
+    case SB_G_CLOCK_S: return clockSeconds();
+    case SB_G_INNING: return g.inning;
+    case SB_G_HALF: return g.half;
+    case SB_G_OUTS: return g.outs;
+    case SB_G_TIEBREAK: return g.tiebreak;
+    case SB_G_TURN: return g.turn;
+    case SB_G_CHESS_L_S: return (int)((g.chess[0] + 999) / 1000);
+    case SB_G_CHESS_R_S: return (int)((g.chess[1] + 999) / 1000);
+    case SB_G_SET_BREAK: return g.setBreak;
+    case SB_G_SWAP: return g.swap;
+    case SB_G_MENU: return menu;
+  }
+  return 0;
+}
+
+}  // extern "C"

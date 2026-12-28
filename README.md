@@ -1,0 +1,159 @@
+# Scoreboard
+
+An LED scoreboard with three buttons on top. It knows the rules of 35 sports and games, from table
+tennis to a chess clock. The case, the button board and the firmware are in this repository.
+
+**Play with it in the browser: <https://juano2310.github.io/scoreboard/>**
+The display on that page runs this firmware's own rules, built for the browser.
+
+![The web site: the scoreboard drawn from its CAD model, with the live display](docs/img/site.png)
+
+By [Risso Design](https://rissodesign.com/).
+
+## Where it stands
+
+| Part | State |
+|---|---|
+| Rules core, 35 sports | Written. 205 rule checks pass on a PC |
+| Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7). **Not yet run on the board** |
+| Web site | Built. Runs the rules core as WebAssembly |
+| Case | Modelled and checked for collisions in CAD, both ways up. **Not yet printed** |
+| Button board | Laid out, DRC clean, Gerbers made. **Not yet ordered** |
+| Sound | The core decides when to beep. The driver board's codec is not wired up yet |
+
+Two fits are not modelled and need a look on the real parts before the back goes on: the height of the
+USB-C ribbon's plug on the driver board (about 22 mm of room behind the board), and the ribbon's reach
+from the socket to the driver board (20 cm should cover it).
+
+## How it is played
+
+| Button | Press | Hold |
+|---|---|---|
+| Left, right | Scores for that side | Takes the last score back (16 steps) |
+| Bar | Starts and stops the clock. In baseball, an out | Opens the menu |
+
+In the menu the side buttons move, the bar chooses, and holding the bar leaves. The menu has: next
+half or quarter, new game, sport, the sport's own options (points, best of, minutes), swap sides,
+colours and brightness. The game is saved two seconds after every change, so a power cut does not
+lose the score.
+
+Sports where a score can be worth more than one (basketball, rugby, American football) open a
+chooser: the first press shows the most common value, each further press the next one, and the
+score counts after a second and a half without a press.
+
+![Six moments on the display: table tennis, tennis, soccer, basketball, a chess clock and baseball](docs/img/display.png)
+
+## The sports
+
+| Group | Sports |
+|---|---|
+| Racket and net | Table tennis, badminton, pickleball, volleyball, beach volleyball, squash, racquetball, tennis, padel |
+| Goals and clocks | Soccer, futsal, basketball, 3x3 basketball, handball, ice hockey, field hockey, water polo, rugby, American football, lacrosse, netball, ultimate |
+| Bat and ball | Baseball, softball, kickball |
+| Bar and yard | Foosball, air hockey, cornhole, bocce, pool, darts |
+| Table and clock | Chess clock, first to, counter, countdown |
+
+Every sport is one entry in [`firmware/scoreboard/src/core/sb_sports.h`](firmware/scoreboard/src/core/sb_sports.h):
+its name, which set of rules it uses, its numbers and its menu options. Add an entry and it appears
+on the device and on the web site. There are six sets of rules: rally sports with sets and serve,
+tennis, sports with a game clock, the chess clock, baseball, and a plain countdown.
+
+## What is in here
+
+| Folder | What |
+|---|---|
+| `firmware/scoreboard` | The Arduino sketch. `src/core` is the rules, the menu and the 64 x 32 picture, with no hardware in it |
+| `firmware/test` | The rule tests. `sh firmware/test/run.sh` |
+| `firmware/tools` | Builds the core as WebAssembly, makes the fonts, turns test pictures into PNG |
+| `hardware/case` | The case: CadQuery model, print files, collision checks, line drawings |
+| `hardware/button_board` | The button board: KiCad project, Gerbers, BOM, placement file |
+| `site` | The web site, as GitHub Pages serves it |
+| `tools/build_site.py` | Puts `site/index.html` together from the tests, the firmware table and the CAD drawings |
+
+## Parts
+
+| Qty | Part | Notes |
+|---|---|---|
+| 1 | Waveshare RGB-Matrix-P4-64x32 | 256 x 128 mm LED panel, 4 mm pitch |
+| 1 | Waveshare ESP32-S3-RGB-Matrix | Driver board, plugs onto the panel's input connector |
+| 1 | Button board | `hardware/button_board/fab/gerbers_scoreboard_buttons.zip`, 2 layers, **1.0 mm thick** |
+| 4 | Tactile switch, 12 x 12 x 7.3 mm | Soldered to the button board |
+| 1 | JST-SH 4-pin cable, 1.0 mm pitch, 200 mm | Pin 1 to pin 1, as Qwiic and STEMMA QT cables are |
+| 1 | USB-C ribbon extension, 20 cm | 90-degree plug to female "Type-C 3.1 Through" socket. The one in Tap Deck and Open Clock |
+| 8 | M3 x 10 flat-head screw | Back plate, into the plastic |
+| 7 | M3 x 6 button-head screw | 6 button pins, 1 socket clamp |
+| 6 | M3 washer, 7 mm across, 0.5 mm thick | Under the button pin screws |
+| 1 | 1/4"-20 heat-set insert | Tripod thread, 8.0 mm hole |
+
+## The case
+
+![The back, with the cable groove down and with the plate turned so it points up](docs/img/back.png)
+
+The USB-C socket faces out of the back and sits at the floor of a groove, 11 mm wide and 9.5 mm
+deep, that runs to the edge. An angled plug whose head stands out 9 mm or less sits inside it, so
+the case hangs flat on a wall. The back plate fits both ways up: turned, the groove points up and
+the buttons stay on top. Each way has its own pair of keyholes, 100 mm apart.
+
+The socket slides in a tunnel and an M3 x 6 screw clamps it. One up to about 13 mm long goes all
+the way back, flush with the floor of the groove. A longer one sits further out.
+
+| File in `hardware/case/out` | How to print |
+|---|---|
+| `body.stl` | Front face on the bed, no supports. 264.8 x 147.8 x 43 mm |
+| `back_cover.stl` | Outside face on the bed, no supports |
+| `round_button_x2.stl` | Print 2, top face on the bed |
+| `bar_button.stl` | Top face on the bed |
+| `fit_test_*.stl` | Small pieces to try the switch, the tripod insert, the USB socket and a wall screw first |
+| `scoreboard_assembly.step` | The whole thing, for CAD |
+
+Every number is at the top of `scoreboard_case.py`. `python3 scoreboard_case.py` rebuilds the files
+and `python3 check_case.py` checks that no two parts collide, with the back plate both ways up, and
+that the LED panel can still slide in.
+
+![The parts, taken apart](docs/img/exploded.png)
+
+## The button board
+
+The driver board has two free pins, GPIO45 and GPIO46, on a 4-pin connector. The four switches
+(one under each round button, two under the bar) solder to a 243 x 13.6 mm strip under the top
+wall. A PCA9536 on it reads them over I2C at address 0x41, through one cable.
+
+GPIO46 is a strapping pin and must not be pulled up at reset, so the board has no pull-up resistors.
+The firmware switches on the ESP32's own and runs the bus at 50 kHz.
+
+Order it 1.0 mm thick: with a 1.6 mm board the screws under it hang into the path the LED panel
+slides through.
+
+## Assembly
+
+1. Press the tripod insert into the hole in the base.
+2. Plug the 4-pin cable into the button board. Hold the board flat under the top wall, push the four
+   switches in from above and solder their legs from inside.
+3. Drop in the two round buttons and the bar. Fix each guide pin from inside with a washer and an
+   M3 x 6 screw.
+4. Put the driver board on the panel's input connector and slide the panel in from behind. Plug the
+   4-pin cable into the driver board's GPIO connector.
+5. Push the USB-C socket into the tunnel in the back plate from inside, long side upright, and
+   tighten the M3 x 6 screw in the side of the holder. Plug the ribbon into the driver board.
+6. Close the back with eight M3 x 10 screws, groove down or groove up.
+
+## Firmware
+
+Arduino IDE: open `firmware/scoreboard`, choose the board "ESP32S3 Dev Module" (USB CDC On Boot:
+Enabled, PSRAM: OPI PSRAM) and install the library "ESP32 HUB75 LED MATRIX PANEL DMA Display".
+The web site can also install the built image over USB from Chrome or Edge.
+
+Without the button board you can still try it: send `l`, `b` or `r` over serial for a press, and
+`L`, `B` or `R` for a hold.
+
+The rules are tested on a PC:
+
+```
+sh firmware/test/run.sh
+```
+
+## Credits
+
+The display fonts are the public-domain X11 "misc-fixed" 5x7 and 4x6. The site is set in Archivo
+and JetBrains Mono (SIL Open Font License, `site/fonts/OFL.txt`). The installer on the site is
+[ESP Web Tools](https://esphome.github.io/esp-web-tools/).
