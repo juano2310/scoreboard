@@ -18,7 +18,7 @@ By [Risso Design](https://rissodesign.com/).
 | Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7) and is released by GitHub Actions. **Not yet run on the board** |
 | Web site | Built. A 3D scoreboard made from the CAD parts, its display lit by the rules core running as WebAssembly |
 | Case | Modelled and checked for collisions in CAD, both ways up. **Not yet printed** |
-| Button board | Laid out, DRC clean, Gerbers made. **Not yet ordered** |
+| Button board | Laid out, DRC clean. First boards ordered in December 2026, black mask. **Not yet tested** |
 | Sound | The core decides when to beep. The driver board's codec is not wired up yet |
 
 Two fits are not modelled and need a look on the real parts before the back goes on: the height of the
