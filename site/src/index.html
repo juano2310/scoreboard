@@ -12,12 +12,12 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Scoreboard">
 <meta property="og:title" content="Scoreboard. Every game, one board.">
-<meta property="og:description" content="An open LED scoreboard that knows %COUNT% sports and games. Play with it in the browser.">
+<meta property="og:description" content="A bright LED scoreboard with three buttons that already knows how %COUNT% sports and games are scored. Play with it in the browser.">
 <meta property="og:url" content="%SITE_URL%">
 <meta property="og:image" content="%SITE_URL%img/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A 64 by 32 pixel LED display showing 9 to 7 in table tennis, orange against blue.">
+<meta property="og:image:alt" content="A white scoreboard with two orange buttons and a black bar on top. Its LED display shows 9 to 7, orange against blue.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/ArchivoExpanded-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/Archivo-Variable.woff2" as="font" type="font/woff2" crossorigin>
@@ -28,87 +28,190 @@
 </head>
 <body class="rd" id="top">
 <a class="skip rd-button rd-button--filled" href="#main">Skip to the content</a>
+<div class="stage" aria-hidden="true"><canvas id="stage"></canvas></div>
 
 <nav class="rd-sitenav site-nav" aria-label="Site">
   <a class="rd-lockup" href="#top" aria-label="Scoreboard, top of page">%MARK%<span class="rd-lockup__name is-one">Score<span>board</span></span></a>
   <ul class="rd-sitenav__links">
+    <li><a href="#rules">Rules</a></li>
+    <li><a href="#buttons">Buttons</a></li>
     <li><a href="#play">Play</a></li>
-    <li><a href="#object">Object</a></li>
     <li><a href="#mount">Mount</a></li>
     <li><a href="#build">Build</a></li>
-    <li><a href="#files">Files</a></li>
   </ul>
   <a class="rd-action rd-label rd-sitenav__end" href="%REPO%">GitHub</a>
 </nav>
 
 <main id="main">
-<header class="hero">
-  <div class="hero__words">
-    <span class="rd-status rd-status--ok">In development</span>
+<div class="film">
+
+<header class="scene scene--hero">
+  <div class="scene__col" data-shot="0" data-demo="Table tennis|l.r.l.l.r.l.r.r.l.l.l.r.l......">
+    <span class="rd-status rd-status--ok">Open hardware</span>
     <h1 class="rd-display rd-display--hero">Every game, one board.</h1>
-    <p class="rd-lead">An LED scoreboard with three buttons on top. It knows the rules of %COUNT% sports and games, from table tennis to a chess clock. The case, the button board and the firmware are open.</p>
+    <p class="rd-lead">Scoreboard is a bright LED display with three buttons on top. It already knows how %COUNT% sports and games are scored, so all you do is play.</p>
     <div class="hero__buttons">
       <a class="rd-button rd-button--filled" href="#play">Play with it</a>
       <a class="rd-button" href="#build">Build one</a>
     </div>
+    <div class="swatch" data-needs-stage>
+      <span class="rd-label rd-muted">Print it in</span>
+      <button type="button" class="rd-action rd-label" data-body="bone" aria-pressed="true">Bone</button>
+      <button type="button" class="rd-action rd-label" data-body="black" aria-pressed="false">Black</button>
+    </div>
   </div>
-  <div class="hero__plate">
-    <figure class="rd-plate" id="board" data-play tabindex="-1">
-      <div class="board">
-        %HERO_SVG%
-        <canvas class="led" width="640" height="320" style="%HERO_LED%" aria-hidden="true"></canvas>
-      </div>
-      <figcaption class="rd-plate__cap"><span><b>Fig. 01</b>&ensp;Scoreboard, from above and from the front</span><span>264.8 &times; 147.8 &times; 46 mm</span></figcaption>
-    </figure>
-  </div>
+  <figure class="rd-plate fallback" data-play tabindex="-1">
+    <div class="board">
+      %HERO_SVG%
+      <canvas class="led" width="640" height="320" style="%HERO_LED%" aria-hidden="true"></canvas>
+    </div>
+    <figcaption class="rd-plate__cap"><span><b>Fig. 01</b>&ensp;Scoreboard, from above and from the front</span><span>264.8 &times; 147.8 &times; 46 mm</span></figcaption>
+  </figure>
 </header>
 
-<section class="rd-band" id="play" aria-labelledby="play-h">
-  <div class="rd-band__head">
-    <span class="rd-label rd-muted">Play</span>
-    <h2 class="rd-title" id="play-h">%COUNT% sports and games.</h2>
-    <p class="rd-lead" data-needs-live>The display on this page runs the firmware itself, built for the browser. Pick a sport and press the buttons.</p>
-    <p class="rd-lead" data-no-live>Every sport is one line in the firmware. With scripts switched on, this page runs that firmware and you can play each one.</p>
-  </div>
-  <div class="play">
-    <div class="play__side" data-play data-needs-live>
-      <canvas class="led" width="640" height="320" role="img" aria-label="The scoreboard display"></canvas>
-      <p class="sr-only" id="score-text" aria-live="polite"></p>
-      <div class="pad">
-        <button type="button" class="rd-button" data-btn="0">Left</button>
-        <button type="button" class="rd-button" data-btn="1">Bar</button>
-        <button type="button" class="rd-button" data-btn="2">Right</button>
-        <span class="rd-label pad__hint">Press to score. Hold a side to undo. Hold the bar for the menu.</span>
-      </div>
-      <div class="play__now">
-        <span class="rd-status rd-status--ok">Now playing</span>
-        <h3 class="rd-title" data-now-name>Table tennis</h3>
-        <p data-now-note></p>
-      </div>
-      <dl class="rd-spec flush">
-        <div><dt>Left, right</dt><dd>Scores for that side</dd></div>
-        <div><dt>Hold a side</dt><dd>Takes the last score back</dd></div>
-        <div><dt>Bar</dt><dd>Starts and stops the clock</dd></div>
-        <div><dt>Hold the bar</dt><dd>Menu: new game, sport, options</dd></div>
-        <div><dt>Keyboard</dt><dd>&larr; &darr; &rarr;</dd></div>
-        <div><dt>Sound</dt><dd><button type="button" class="rd-action rd-label" id="sound" aria-pressed="false" style="padding:0">Sound off</button></dd></div>
-      </dl>
+<div class="facts">
+  <div><span class="facts__n">%COUNT%</span><span class="rd-label">Sports and games built in</span></div>
+  <div><span class="facts__n">3</span><span class="rd-label">Buttons. No app, no phone</span></div>
+  <div><span class="facts__n">2,048</span><span class="rd-label">LEDs, 256 mm across</span></div>
+</div>
+
+<section class="scene" id="rules" aria-labelledby="rules-h">
+  <div class="scene__col">
+    <div class="scene__head" data-shot="1" data-demo="Table tennis|l.r.l.l.r.l.r.r.l.l.l.r.l......">
+      <span class="rd-label rd-muted">Rules</span>
+      <h2 class="statement" id="rules-h">It knows the rules.</h2>
+      <p class="rd-lead">You press a button when someone scores. Scoreboard keeps track of the rest: who serves, when the set is won, when the half is over.</p>
     </div>
-    <div class="play__list">
+    <div class="step" data-shot="1" data-demo="Table tennis|l.l.r.r.l.r.l.l.r.l.r.l.l.r.l.l......">
+      <span class="rd-label rd-muted">Table tennis</span>
+      <h3 class="rd-title">The dot is the serve.</h3>
+      <p>It moves every two points, and every point from 10-10. Sets count themselves: first to 11, two clear, best of five.</p>
+    </div>
+    <div class="step" data-shot="1" data-demo="Tennis|l.l.r.l.r.r.l.r.r.l.l.l.r.r.r.r......">
+      <span class="rd-label rd-muted">Tennis</span>
+      <h3 class="rd-title">Deuce. Advantage. Tiebreak.</h3>
+      <p>15, 30, 40 and everything after. Games, sets and the tiebreak at 6-6 are kept for you.</p>
+    </div>
+    <div class="step" data-shot="1" data-demo="Soccer|b....l........r......l............">
+      <span class="rd-label rd-muted">Soccer</span>
+      <h3 class="rd-title">A clock that understands added time.</h3>
+      <p>Each half counts up and keeps running past 45:00 until you stop it. The bar starts and stops the clock.</p>
+    </div>
+    <div class="step" data-shot="1" data-demo="Basketball|b..l......rr......l......ll......r......">
+      <span class="rd-label rd-muted">Basketball</span>
+      <h3 class="rd-title">Two points. Or three.</h3>
+      <p>One press is a basket. Press again and it becomes a three, once more and it is a free throw.</p>
+    </div>
+    <div class="step" data-shot="1" data-demo="Chess clock|r......l.........r.....l........r......">
+      <span class="rd-label rd-muted">Chess clock</span>
+      <h3 class="rd-title">Two clocks, one bar.</h3>
+      <p>Press your side when you have moved. The bar pauses both. It works for any game played in turns.</p>
+    </div>
+  </div>
+</section>
+
+<section class="scene" id="buttons" aria-labelledby="buttons-h">
+  <div class="scene__col">
+    <div class="scene__head" data-shot="2" data-demo="Table tennis|l...r...l...l...r...l......">
+      <span class="rd-label rd-muted">Buttons</span>
+      <h2 class="statement" id="buttons-h">Three buttons. Nothing to learn.</h2>
+      <p class="rd-lead">One for each side and a long bar between them, big enough to hit with a paddle in your hand.</p>
+    </div>
+    <div class="step" data-shot="2" data-demo="Volleyball|l...l...r...l...r...r...l......">
+      <h3 class="rd-title">Press to score.</h3>
+      <p>The left button belongs to whoever is on the left. Change ends and the menu swaps the sides.</p>
+    </div>
+    <div class="step" data-shot="2" data-demo="Badminton|l...r...r...R....l...l...L......">
+      <h3 class="rd-title">Hold to take it back.</h3>
+      <p>The point that was not a point: hold either side and the last score is undone, up to sixteen steps.</p>
+    </div>
+    <div class="step" data-shot="2" data-demo="Counter|l...r...l...l...r......">
+      <h3 class="rd-title">No app. No pairing. No account.</h3>
+      <p>Everything lives in the board. The game is saved after every change, so a pulled plug does not lose the score.</p>
+    </div>
+  </div>
+</section>
+
+<section class="scene scene--play" id="play" aria-labelledby="play-h" data-shot="3" data-mode="play" data-play>
+  <div class="scene__col">
+    <div class="scene__head">
+      <span class="rd-label rd-muted">Play</span>
+      <h2 class="statement" id="play-h">Your turn.</h2>
+      <p class="rd-lead" data-needs-live>This display runs the scoreboard's own firmware, built for the browser. Pick a game and press the buttons.</p>
+      <p class="rd-lead" data-no-live>Every game below is one line in the firmware. With scripts switched on, this page runs that firmware and you can play each one.</p>
+    </div>
+    <canvas class="led fallback" width="640" height="320" role="img" aria-label="The scoreboard display"></canvas>
+    <p class="sr-only" id="score-text" aria-live="polite"></p>
+    <div class="pad" data-needs-live>
+      <button type="button" class="rd-button" data-btn="0">Left</button>
+      <button type="button" class="rd-button" data-btn="1">Bar</button>
+      <button type="button" class="rd-button" data-btn="2">Right</button>
+      <span class="rd-label pad__hint">Press to score &middot; hold a side to undo &middot; hold the bar for the menu &middot; keys &larr; &darr; &rarr;</span>
+    </div>
+    <div class="now" data-needs-live>
+      <span class="rd-status rd-status--ok">Now playing</span>
+      <span class="rd-row-text" data-now-name>Table tennis</span>
+      <p data-now-note></p>
+      <button type="button" class="rd-action rd-label" id="sound" aria-pressed="false">Sound off</button>
+    </div>
+    <div class="picker">
 %SPORTS%
     </div>
   </div>
 </section>
 
+<section class="scene" id="mount" aria-labelledby="mount-h">
+  <div class="scene__col">
+    <div class="scene__head" data-shot="4" data-demo="Soccer|b....l........r......l............">
+      <span class="rd-label rd-muted">Mount</span>
+      <h2 class="statement" id="mount-h">Wall, tripod or table.</h2>
+      <p class="rd-lead">At the side of the pitch, over the ping-pong table or on the bar. It goes where the game is.</p>
+    </div>
+    <div class="step" data-shot="4" data-demo="Soccer|b....l........r......l............">
+      <h3 class="rd-title">It hangs flat.</h3>
+      <p>Two keyholes take two screws, 100 mm apart. The USB-C plug and its cable sit inside a groove in the back, so nothing holds the board off the wall.</p>
+    </div>
+    <div class="step" data-shot="5" data-demo="Soccer|b....l........r......l............">
+      <h3 class="rd-title">Cable down. Or cable up.</h3>
+      <p>Turn the back plate and the groove points the other way. The buttons stay on top, and a second pair of keyholes is ready.</p>
+    </div>
+    <div class="step" data-shot="6" data-demo="Soccer|b....l........r......l............">
+      <h3 class="rd-title">A tripod thread underneath.</h3>
+      <p>The standard 1/4 inch thread, in the middle of the base, for the edge of the court.</p>
+    </div>
+    <div class="fallback plates-2">
+      <figure class="rd-plate">%BACK_SVG%<figcaption class="rd-plate__cap"><span><b>Fig. 02</b>&ensp;Back, cable down</span></figcaption></figure>
+      <figure class="rd-plate">%BACK_UP_SVG%<figcaption class="rd-plate__cap"><span><b>Fig. 03</b>&ensp;Back, cable up</span></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="scene" id="open" aria-labelledby="open-h">
+  <div class="scene__col">
+    <div class="scene__head" data-shot="7" data-demo="Table tennis|l.r.l.l.r.l.r.r.l.l.l.r.l......">
+      <span class="rd-label rd-muted">Open</span>
+      <h2 class="statement" id="open-h">Open, all the way.</h2>
+      <p class="rd-lead">Scoreboard is not sold. It is published: the case to print, the board to order and the firmware to change.</p>
+    </div>
+    <div class="step" data-shot="7" data-demo="Table tennis|l.r.l.l.r.l.r.r.l.l.l.r.l......">
+      <h3 class="rd-title">Your game is one line.</h3>
+      <p>Every sport is a single entry in the firmware: its name, its numbers, its options. Add yours and it appears on the board and on this page.</p>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<div class="doc">
 <section class="rd-band" id="object" aria-labelledby="object-h" data-theme="paper">
   <div class="rd-band__head">
     <span class="rd-label rd-muted">Object</span>
     <h2 class="rd-title" id="object-h">Board, body and software.</h2>
-    <p class="rd-lead">Three parts designed together. The board reads the buttons, the body holds the panel, and one rules core runs everywhere the score is shown.</p>
+    <p class="rd-lead">Three parts designed together, by Risso Design.</p>
   </div>
   <figure class="rd-plate plate-wide">
     <div class="board">%EXPLODED_SVG%%EXPLODED_TAGS%</div>
-    <figcaption class="rd-plate__cap"><span><b>Fig. 02</b>&ensp;Scoreboard, taken apart</span><span>Drawn from the CAD model</span></figcaption>
+    <figcaption class="rd-plate__cap"><span><b>Fig. 04</b>&ensp;Scoreboard, taken apart</span><span>Drawn from the CAD model</span></figcaption>
   </figure>
   <div class="rd-caps band-gap">
     <div class="rd-caps__item">
@@ -130,31 +233,6 @@
       <ul><li>%COUNT% sports in one table</li><li>%CHECKS% rule checks</li><li>The score survives a power cut</li></ul>
     </div>
   </div>
-</section>
-
-<section class="rd-band" id="mount" aria-labelledby="mount-h">
-  <div class="rd-band__head">
-    <span class="rd-label rd-muted">Mount</span>
-    <h2 class="rd-title" id="mount-h">Either way up.</h2>
-    <p class="rd-lead">The USB-C socket sits at the end of a groove in the back, so the plug and the cable stay inside the case. The back plate fits both ways: turn it and the cable leaves upwards.</p>
-  </div>
-  <div class="plates-2">
-    <figure class="rd-plate">
-      %BACK_SVG%
-      <figcaption class="rd-plate__cap"><span><b>Fig. 03</b>&ensp;Back, cable down</span><span>On a wall or a tripod</span></figcaption>
-    </figure>
-    <figure class="rd-plate">
-      %BACK_UP_SVG%
-      <figcaption class="rd-plate__cap"><span><b>Fig. 04</b>&ensp;Back, cable up</span><span>The same plate, turned</span></figcaption>
-    </figure>
-  </div>
-  <dl class="rd-spec band-gap" style="border-top:var(--rd-hairline) solid var(--rd-line)">
-    <div><dt>Wall</dt><dd>Two screws, 100 mm apart. Heads up to 9 mm, shanks up to 4.5 mm</dd></div>
-    <div><dt>Tripod</dt><dd>1/4"-20 thread in the centre of the base</dd></div>
-    <div><dt>Table</dt><dd>Four feet. Use a straight plug: it goes in from behind</dd></div>
-    <div><dt>USB-C</dt><dd>Ribbon extension with a "Type-C 3.1 Through" socket, the part used in Tap Deck and Open Clock</dd></div>
-    <div><dt>Cable groove</dt><dd>11 mm wide, 9.5 mm deep. Takes an angled plug whose head stands out 9 mm or less</dd></div>
-  </dl>
 </section>
 
 <section class="rd-band" id="build" aria-labelledby="build-h">
@@ -228,15 +306,27 @@
     <a class="rd-index-row" href="%REPO%/blob/main/firmware/scoreboard/src/core/sb_sports.h"><span class="rd-index-row__num">04</span><span class="rd-index-row__main"><span class="rd-index-row__title">The sports table</span><span class="rd-index-row__detail">One line per sport &middot; add your own</span></span><span class="rd-index-row__arrow" aria-hidden="true">&rarr;</span></a>
   </div>
 </section>
+
+<section class="rd-band cta" aria-labelledby="cta-h">
+  <div class="rd-band__head">
+    <h2 class="statement" id="cta-h">Build yours.</h2>
+    <p class="rd-lead">Two bought parts, one small board, four prints. Then every game in the house has a scoreboard.</p>
+    <div class="hero__buttons">
+      <a class="rd-button rd-button--filled" href="%REPO%">Get the files</a>
+      <a class="rd-button" href="#play">Play again</a>
+    </div>
+  </div>
+</section>
+</div>
 </main>
 
-<footer class="rd-footer">
+<footer class="rd-footer doc">
   <div class="footer__lead">
     <span class="rd-lockup">%MARK%<span class="rd-lockup__name is-one">Score<span>board</span></span></span>
     <p>Every game, one board.</p>
     <a class="rd-byline" href="https://rissodesign.com/"><svg class="rd-mark" viewBox="0 0 48 48" aria-hidden="true"><path class="rd-mark__frame" d="M12 3H45V45H3V12Z"/><path class="rd-mark__r" d="M17 37V13H27L32 18V22L27 27H17M23 27L30 34V37"/></svg>By Risso Design</a>
   </div>
-  <ul class="rd-footer__col"><li class="rd-label">On this page</li><li><a href="#play">Play</a></li><li><a href="#object">Object</a></li><li><a href="#mount">Mount</a></li><li><a href="#build">Build</a></li><li><a href="#files">Files</a></li></ul>
+  <ul class="rd-footer__col"><li class="rd-label">On this page</li><li><a href="#rules">Rules</a></li><li><a href="#buttons">Buttons</a></li><li><a href="#play">Play</a></li><li><a href="#mount">Mount</a></li><li><a href="#build">Build</a></li><li><a href="#files">Files</a></li></ul>
   <ul class="rd-footer__col"><li class="rd-label">Project</li><li><a href="%REPO%">GitHub</a></li><li><a href="%REPO%#readme">Read me</a></li><li><a href="%REPO%/blob/main/firmware/scoreboard/src/core/sb_sports.h">Sports table</a></li></ul>
   <ul class="rd-footer__col"><li class="rd-label">Studio</li><li><a href="https://rissodesign.com/">Risso Design</a></li><li><a href="https://juano2310.github.io/tap_deck/">Tap Deck</a></li><li><a href="https://juano2310.github.io/Open_Clock/">Open Clock</a></li><li><a href="https://juano2310.github.io/near_far_glasses/">Near Far</a></li></ul>
   <p class="rd-label rd-footer__legal">Open hardware. Check every fit with the test pieces before a long print.</p>

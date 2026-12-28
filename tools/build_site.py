@@ -129,16 +129,16 @@ def exploded(D):
 
 
 def sports_rows(sports):
-    out, last, n = [], None, 0
-    for i, sp in enumerate(sports):
-        if sp["group"] != last:
-            if last is not None: out.append("      </div>")
-            last = sp["group"]; n = sum(1 for q in sports if q["group"] == last)
-            out.append('      <span class="rd-section-label">%s &middot; %02d</span>\n      <div role="group" aria-label="%s">' % (html.escape(last), n, html.escape(last)))
-        out.append('        <button type="button" class="rd-index-row sport" data-sport="%d"><span class="rd-index-row__num">%02d</span>'
-                   '<span class="rd-index-row__main"><span class="rd-index-row__title">%s</span><span class="sport__note">%s</span></span>'
-                   '<span class="rd-status rd-status--ok sport__state">Playing</span></button>' % (i, i + 1, html.escape(sp["name"]), html.escape(sp["note"])))
-    out.append("      </div>")
+    """The picker: one short column of names per group."""
+    out, groups = [], []
+    for sp in sports:
+        if sp["group"] not in groups: groups.append(sp["group"])
+    for g in groups:
+        out.append('      <div class="picker__group" role="group" aria-label="%s"><span class="rd-label rd-muted">%s</span>' % (html.escape(g), html.escape(g)))
+        for i, sp in enumerate(sports):
+            if sp["group"] == g:
+                out.append('        <button type="button" class="pick" data-sport="%d" title="%s">%s</button>' % (i, html.escape(sp["note"]), html.escape(sp["name"])))
+        out.append("      </div>")
     return "\n".join(out)
 
 
@@ -179,7 +179,7 @@ def main():
     left = re.findall(r"%[A-Z_]+%", page)
     if left: sys.exit("not filled in: " + ", ".join(sorted(set(left))))
     open(os.path.join(SITE, "index.html"), "w", encoding="utf-8").write(page)
-    og(os.path.join(SITE, "img", "og.png"))
+    if not os.path.exists(os.path.join(SITE, "img", "og.png")): og(os.path.join(SITE, "img", "og.png"))   # normally a picture of the 3D view
     print("wrote site/index.html (%d KB), %d sports" % (len(page) // 1024, len(sports)))
 
 

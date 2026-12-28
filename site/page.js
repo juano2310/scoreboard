@@ -1,24 +1,28 @@
 // Scoreboard page. The display here is not a mock-up: assets/scoreboard.wasm is the firmware's own
-// rules core (firmware/scoreboard/src/core), built for the browser. This file only gives it buttons,
-// a clock and somewhere to draw.
+// rules core (firmware/scoreboard/src/core), built for the browser. This file gives it buttons and a
+// clock, plays the short demonstrations beside the text, and hands its picture to the 3D view (stage.js).
 
 const W = 64, H = 32;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const G = { PTS_L: 0, PTS_R: 1, OVER: 8, CLOCK: 12, MENU: 22 };
+const G = { PTS_L: 0, PTS_R: 1 };
 const KEY = 'scoreboard.game.v3';
 
-let x = null, mem = null, framePtr = 0;
+let x = null, framePtr = 0, scratch = 0, stage = null;
 const t0 = performance.now();
 const now = () => Math.floor(performance.now() - t0) + 1000;
 const cstr = (p) => { const m = new Uint8Array(x.memory.buffer); let s = ''; while (m[p]) s += String.fromCharCode(m[p++]); return s; };
+const sportIndex = (name) => { for (let i = 0; i < x.sb_sport_count(); i++) if (cstr(x.sb_sport_name(i)) === name) return i; return 0; };
 
-// ---------------------------------------------------------------- the LED picture
+// ---------------------------------------------------------------- the picture, for the flat displays and the 3D one
 const leds = $$('canvas.led').map((c) => ({ c, off: null, w: 0 }));
-let lastFrame = new Uint8Array(W * H * 3), haveFrame = false;
+const lastFrame = new Uint8Array(W * H * 3);
+let version = 0;
 
 function fit(l) {
+  if (!l.c.clientWidth) return false;
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
   const w = Math.max(64, Math.round(l.c.clientWidth * dpr));
   if (w === l.w) return false;
@@ -31,8 +35,8 @@ function fit(l) {
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { g.beginPath(); g.arc((i + .5) * cell, (j + .5) * cell, r, 0, 6.2832); g.fill(); }
   return true;
 }
-
 function paint(l, f) {
+  if (!l.off) return;
   const g = l.c.getContext('2d'), cell = l.w / W, r = cell * 0.37;
   g.drawImage(l.off, 0, 0);
   let last = '';
@@ -43,14 +47,13 @@ function paint(l, f) {
     g.beginPath(); g.arc((i + .5) * cell, (j + .5) * cell, r, 0, 6.2832); g.fill();
   }
 }
-
+const frame = () => new Uint8Array(x.memory.buffer, framePtr, W * H * 3);
 function draw(force) {
-  const f = new Uint8Array(x.memory.buffer, framePtr, W * H * 3);
-  let changed = force || !haveFrame;
+  const f = frame();
+  let changed = force || version === 0;
   if (!changed) for (let i = 0; i < f.length; i++) if (f[i] !== lastFrame[i]) { changed = true; break; }
+  if (changed) { lastFrame.set(f); version++; }
   for (const l of leds) if (fit(l) || changed) paint(l, f);
-  if (changed) { lastFrame.set(f); haveFrame = true; }
-  return changed;
 }
 
 // ---------------------------------------------------------------- sound
@@ -68,53 +71,62 @@ function beep(code) {
   }
 }
 
-// ---------------------------------------------------------------- the demo that plays until someone presses
-// Each entry: a sport and the presses to show, l r b = left, right, bar; a dot waits.
-const DEMO = [
-  ['Table tennis', 'l.r.l.l.r.l.r.r.l.l.l......'],
-  ['Soccer', 'b...l......r....l..........'],
-  ['Tennis', 'l.l.r.l.r.r.l.r.r..........'],
-  ['Basketball', 'b.l...rr...l...ll...r......'],
-  ['Chess clock', 'r....l.....r....l..........'],
-  ['Baseball', 'l.b.r.b.l.b.b.r.b.l........'],
-];
-let demo = !reduced, demoAt = 0, demoIdx = -1, demoPos = 0;
-const sportIndex = (name) => { for (let i = 0; i < x.sb_sport_count(); i++) if (cstr(x.sb_sport_name(i)) === name) return i; return 0; };
-function tapNow(id) { const t = now(); x.sb_button(id, 1, t); x.sb_tick(t + 60); x.sb_button(id, 0, t + 60); }
-function demoStep() {
-  if (!demo || now() < demoAt) return;
-  if (demoIdx < 0 || demoPos >= DEMO[demoIdx][1].length) {
-    demoIdx = (demoIdx + 1) % DEMO.length; demoPos = 0;
-    x.sb_select(sportIndex(DEMO[demoIdx][0])); showSport(); demoAt = now() + 1700; return;
-  }
-  const ch = DEMO[demoIdx][1][demoPos++];
-  if (ch !== '.') tapNow({ l: 0, b: 1, r: 2 }[ch]);
-  demoAt = now() + 330;
+// ---------------------------------------------------------------- buttons, real and played
+const pressed = [0, 0, 0];
+const releases = [];                                  // presses made by a demonstration, to let go of later
+function push(id, ms) { const t = now(); x.sb_button(id, 1, t); pressed[id] = 1; releases.push({ id, at: t + ms }); }
+function letGo() { const t = now(); for (let i = releases.length - 1; i >= 0; i--) if (t >= releases[i].at) { x.sb_button(releases[i].id, 0, t); pressed[releases[i].id] = 0; releases.splice(i, 1); } }
+function dropAll() { const t = now(); for (const r of releases) { x.sb_button(r.id, 0, t); pressed[r.id] = 0; } releases.length = 0; }
+
+// ---------------------------------------------------------------- demonstrations
+// A script: l r b press the left button, the right one, the bar; capitals hold; a dot waits a third of a second.
+let mode = 'demo', prog = null, activeEl = null;
+function setProgram(spec) {
+  dropAll();
+  const [sport, script] = spec.split('|');
+  prog = { sport: sportIndex(sport), script, pos: 0, at: now() + 1500 };
+  x.sb_select(prog.sport); showSport();
 }
-function takeOver() {
-  if (!demo) return;
-  demo = false;
+function demoStep() {
+  if (mode !== 'demo' || !prog || now() < prog.at) return;
+  if (prog.pos >= prog.script.length) { prog.pos = 0; prog.at = now() + 1500; dropAll(); x.sb_select(prog.sport); return; }
+  const ch = prog.script[prog.pos++];
+  const id = { l: 0, b: 1, r: 2 }[ch.toLowerCase()];
+  if (id !== undefined) push(id, ch === ch.toLowerCase() ? 130 : 850);
+  prog.at = now() + (ch === '.' ? 330 : ch === ch.toLowerCase() ? 330 : 1150);
+}
+
+// the player's own game: kept while the page shows demonstrations, and in this browser between visits
+let mine = null;
+function keep() { const n = x.sb_save(scratch, 256); if (n) { mine = new Uint8Array(x.memory.buffer, scratch, n).slice(); try { localStorage.setItem(KEY, btoa(String.fromCharCode(...mine))); } catch (e) { /* storage is off */ } } }
+function enterPlay() {
+  if (mode === 'play') return;
+  mode = 'play'; prog = null; dropAll();
   x.sb_init(); x.sb_tick(now());
-  try { const s = localStorage.getItem(KEY); if (s) { const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); load(b); } } catch (e) { /* no saved game */ }
+  if (!mine) { try { const s = localStorage.getItem(KEY); if (s) mine = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); } catch (e) { /* none */ } }
+  if (mine) { new Uint8Array(x.memory.buffer).set(mine, scratch); x.sb_load(scratch, mine.length); }
   showSport();
 }
-
-// ---------------------------------------------------------------- saving the game in this browser
-let scratch = 0, savedChanges = 0;
-function load(bytes) { new Uint8Array(x.memory.buffer).set(bytes, scratch); return x.sb_load(scratch, bytes.length); }
-function save() {
-  const c = x.sb_changes();
-  if (demo || c === savedChanges) return;
-  savedChanges = c;
-  const n = x.sb_save(scratch, 256);
-  if (!n) return;
-  try { localStorage.setItem(KEY, btoa(String.fromCharCode(...new Uint8Array(x.memory.buffer, scratch, n)))); } catch (e) { /* storage is off: nothing to do */ }
+function watch() {
+  // the demonstration belongs to whichever marked block is at the reading line
+  const line = innerHeight * (innerWidth >= 900 ? .5 : .7);
+  let best = null, bestD = 1e9;
+  for (const e of $$('[data-demo], [data-mode]')) {
+    const r = e.getBoundingClientRect();
+    if (!r.height) continue;
+    const d = line < r.top ? r.top - line : line > r.bottom ? line - r.bottom : 0;
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  if (best === activeEl) return;
+  activeEl = best;
+  if (!best) return;
+  if (best.dataset.mode === 'play') enterPlay();
+  else { if (mode === 'play') keep(); mode = 'demo'; setProgram(best.dataset.demo); }
 }
 
-// ---------------------------------------------------------------- buttons
 function press(id, down) {
-  takeOver();
-  x.sb_button(id, down ? 1 : 0, now());
+  if (mode !== 'play') enterPlay();
+  x.sb_button(id, down ? 1 : 0, now()); pressed[id] = down ? 1 : 0;
   for (const b of $$(`[data-btn="${id}"]`)) b.classList.toggle('is-down', down);
 }
 function wire(el) {
@@ -130,11 +142,11 @@ function wire(el) {
 }
 const KEYS = { ArrowLeft: 0, ArrowDown: 1, ArrowRight: 2 };
 const keyDown = {};
-function inPlay() { const a = document.activeElement; return a && a.closest && a.closest('[data-play]'); }
-addEventListener('keydown', (e) => { if (!(e.key in KEYS) || !inPlay() || e.repeat) { if (e.key in KEYS && inPlay()) e.preventDefault(); return; } e.preventDefault(); keyDown[e.key] = true; press(KEYS[e.key], true); });
+const inPlay = () => { const a = document.activeElement; return a && a.closest && a.closest('[data-play]'); };
+addEventListener('keydown', (e) => { if (!(e.key in KEYS) || !inPlay()) return; e.preventDefault(); if (e.repeat) return; keyDown[e.key] = true; press(KEYS[e.key], true); });
 addEventListener('keyup', (e) => { if (keyDown[e.key]) { keyDown[e.key] = false; press(KEYS[e.key], false); } });
 
-// ---------------------------------------------------------------- the sport list
+// ---------------------------------------------------------------- the sport that is on
 let shown = -1;
 function showSport() {
   const i = x.sb_sport();
@@ -144,22 +156,18 @@ function showSport() {
   for (const n of $$('[data-now-name]')) n.textContent = cstr(x.sb_sport_name(i));
   for (const n of $$('[data-now-note]')) n.textContent = cstr(x.sb_sport_note(i));
 }
-function choose(i) {
-  takeOver();
-  x.sb_select(i); showSport();
-  const board = $('#board');
-  if (board && board.getBoundingClientRect().bottom < 60) board.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-}
+function choose(i) { enterPlay(); x.sb_select(i); showSport(); }
 
-// what a screen reader hears: the sport and the score, when the score changes
 let said = '';
 function say() {
-  const el = $('#score-text'); if (!el || demo) return;
+  const el = $('#score-text'); if (!el || mode !== 'play') return;
   const s = `${cstr(x.sb_sport_name(x.sb_sport()))}. ${x.sb_get(G.PTS_L)} to ${x.sb_get(G.PTS_R)}.`;
   if (s !== said) { said = s; el.textContent = s; }
 }
 
 // ---------------------------------------------------------------- start
+function webgl2() { try { return !!document.createElement('canvas').getContext('webgl2'); } catch (e) { return false; } }
+
 async function start() {
   let bytes;
   try { bytes = await (await fetch('assets/scoreboard.wasm')).arrayBuffer(); } catch (e) { return; }
@@ -168,21 +176,35 @@ async function start() {
   scratch = x.__heap_base.value;
   if (x.memory.buffer.byteLength < scratch + 4096) x.memory.grow(1);
   x.sb_init(); framePtr = x.sb_frame();
-  document.documentElement.classList.add('live');
+  root.classList.add('live');
   $$('[data-btn]').forEach(wire);
   $$('[data-sport]').forEach((r) => r.addEventListener('click', () => choose(+r.dataset.sport)));
   const snd = $('#sound');
   if (snd) snd.addEventListener('click', () => { soundOn = !soundOn; snd.setAttribute('aria-pressed', String(soundOn)); snd.textContent = soundOn ? 'Sound on' : 'Sound off'; if (soundOn) beep(1); });
-  if (reduced) takeOver(); else { x.sb_select(sportIndex(DEMO[0][0])); demoAt = now() + 1700; demoIdx = 0; }
-  showSport();
-  let lastSave = 0;
+
+  if (!reduced && !new URLSearchParams(location.search).has('flat') && webgl2()) {
+    try {
+      const m = await import('./stage.js');
+      stage = await m.start({ frame: () => lastFrame, version: () => version, pressed });
+      root.classList.add('stage-on');
+      for (const b of $$('[data-body]')) b.addEventListener('click', () => { stage.setBody(b.dataset.body); for (const o of $$('[data-body]')) o.setAttribute('aria-pressed', String(o === b)); });
+    } catch (e) { stage = null; }
+  }
+
+  let lastWatch = 0, lastKeep = 0;
+  const film = $('.film');
   const loop = () => {
     const t = now();
-    demoStep();
+    if (reduced) { if (mode !== 'play') enterPlay(); }
+    else if (t - lastWatch > 150) {
+      lastWatch = t; watch();
+      if (stage && film) { const off = film.getBoundingClientRect().bottom < innerHeight * .35; root.classList.toggle('stage-off', off); stage.setRunning(!off); }
+    }
+    demoStep(); letGo();
     x.sb_tick(t);
-    for (let s = x.sb_sound(); s; s = x.sb_sound()) if (!demo) beep(s);
+    for (let s = x.sb_sound(); s; s = x.sb_sound()) if (mode === 'play') beep(s);
     draw(false); showSport(); say();
-    if (t - lastSave > 1500) { lastSave = t; save(); }
+    if (mode === 'play' && t - lastKeep > 2000) { lastKeep = t; keep(); }
     requestAnimationFrame(loop);
   };
   new ResizeObserver(() => { if (x) draw(true); }).observe(document.body);

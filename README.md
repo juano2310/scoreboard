@@ -6,7 +6,7 @@ tennis to a chess clock. The case, the button board and the firmware are in this
 **Play with it in the browser: <https://juano2310.github.io/scoreboard/>**
 The display on that page runs this firmware's own rules, built for the browser.
 
-![The web site: the scoreboard drawn from its CAD model, with the live display](docs/img/site.png)
+![The web site: the scoreboard in 3D, its display running the firmware](docs/img/site.png)
 
 By [Risso Design](https://rissodesign.com/).
 
@@ -16,7 +16,7 @@ By [Risso Design](https://rissodesign.com/).
 |---|---|
 | Rules core, 35 sports | Written. 205 rule checks pass on a PC |
 | Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7). **Not yet run on the board** |
-| Web site | Built. Runs the rules core as WebAssembly |
+| Web site | Built. A 3D scoreboard made from the CAD parts, its display lit by the rules core running as WebAssembly |
 | Case | Modelled and checked for collisions in CAD, both ways up. **Not yet printed** |
 | Button board | Laid out, DRC clean, Gerbers made. **Not yet ordered** |
 | Sound | The core decides when to beep. The driver board's codec is not wired up yet |
@@ -152,7 +152,24 @@ The rules are tested on a PC:
 sh firmware/test/run.sh
 ```
 
+## The web site
+
+`site/` is the page as GitHub Pages serves it. The board on it is the CAD model
+(`hardware/case/web_meshes.py` writes `site/models`), the display is the firmware's own picture,
+and the camera follows the scroll: front, buttons, back, the back plate turning, and the parts
+taken apart. Where WebGL 2 is missing or reduced motion is asked for, the same sections show line
+drawings from the CAD model instead. Add `?flat` to the address to see that version.
+
+![The parts move apart as the page scrolls](docs/img/site-open.png)
+
+`python3 tools/build_site.py` rebuilds `site/index.html`: it runs the tests, builds the
+WebAssembly, reads the sports out of it and draws the hairline figures. The 3D library is bundled
+once with `npm i three@0.170.0 esbuild` and
+`npx esbuild site/vendor/three.entry.js --bundle --format=esm --minify --outfile=site/vendor/three.js`.
+
 ## Credits
+
+The 3D view uses [three.js](https://threejs.org/) (MIT).
 
 The display fonts are the public-domain X11 "misc-fixed" 5x7 and 4x6. The site is set in Archivo
 and JetBrains Mono (SIL Open Font License, `site/fonts/OFL.txt`). The installer on the site is
