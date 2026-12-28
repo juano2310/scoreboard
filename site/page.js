@@ -80,7 +80,7 @@ function dropAll() { const t = now(); for (const r of releases) { x.sb_button(r.
 
 // ---------------------------------------------------------------- demonstrations
 // A script: l r b press the left button, the right one, the bar; capitals hold; a dot waits a third of a second.
-let mode = 'demo', prog = null, activeEl = null;
+let mode = 'demo', prog = null, activeEl = null, cycle = null, cycleAt = 0;
 function setProgram(spec) {
   dropAll();
   const [sport, script] = spec.split('|');
@@ -89,11 +89,20 @@ function setProgram(spec) {
 }
 function demoStep() {
   if (mode !== 'demo' || !prog || now() < prog.at) return;
-  if (prog.pos >= prog.script.length) { prog.pos = 0; prog.at = now() + 1500; dropAll(); x.sb_select(prog.sport); return; }
+  if (prog.pos >= prog.script.length) {
+    if (cycle) { showRule((cycleAt + 1) % cycle.length); return; }           // a list of rules: on to the next one
+    prog.pos = 0; prog.at = now() + 1500; dropAll(); x.sb_select(prog.sport); return;
+  }
   const ch = prog.script[prog.pos++];
   const id = { l: 0, b: 1, r: 2 }[ch.toLowerCase()];
   if (id !== undefined) push(id, ch === ch.toLowerCase() ? 130 : 850);
   prog.at = now() + (ch === '.' ? 330 : ch === ch.toLowerCase() ? 330 : 1150);
+}
+
+function showRule(i) {
+  cycleAt = i;
+  cycle.forEach((r, k) => { if (k === i) r.setAttribute('aria-current', 'true'); else r.removeAttribute('aria-current'); });
+  setProgram(cycle[i].dataset.demo);
 }
 
 // the player's own game: kept while the page shows demonstrations, and in this browser between visits
@@ -111,7 +120,8 @@ function watch() {
   // the demonstration belongs to whichever marked block is at the reading line
   const line = innerHeight * (innerWidth >= 900 ? .5 : .7);
   let best = null, bestD = 1e9;
-  for (const e of $$('[data-demo], [data-mode]')) {
+  for (const e of $$('[data-demo], [data-mode], [data-cycle]')) {
+    if (e.matches('[data-cycle] [data-demo]')) continue;               // rows of a list belong to the list
     const r = e.getBoundingClientRect();
     if (!r.height) continue;
     const d = line < r.top ? r.top - line : line > r.bottom ? line - r.bottom : 0;
@@ -120,8 +130,11 @@ function watch() {
   if (best === activeEl) return;
   activeEl = best;
   if (!best) return;
-  if (best.dataset.mode === 'play') enterPlay();
-  else { if (mode === 'play') keep(); mode = 'demo'; setProgram(best.dataset.demo); }
+  cycle = null;
+  if (best.dataset.mode === 'play') { enterPlay(); return; }
+  if (mode === 'play') keep();
+  mode = 'demo';
+  if (best.hasAttribute('data-cycle')) { cycle = $$('[data-demo]', best); showRule(0); } else setProgram(best.dataset.demo);
 }
 
 function press(id, down) {
@@ -179,6 +192,7 @@ async function start() {
   root.classList.add('live');
   $$('[data-btn]').forEach(wire);
   $$('[data-sport]').forEach((r) => r.addEventListener('click', () => choose(+r.dataset.sport)));
+  $$('[data-cycle] [data-demo]').forEach((r) => r.addEventListener('click', () => { const list = $$('[data-demo]', r.closest('[data-cycle]')); if (mode === 'play') keep(); mode = 'demo'; cycle = list; activeEl = r.closest('[data-cycle]'); showRule(list.indexOf(r)); }));
   const snd = $('#sound');
   if (snd) snd.addEventListener('click', () => { soundOn = !soundOn; snd.setAttribute('aria-pressed', String(soundOn)); snd.textContent = soundOn ? 'Sound on' : 'Sound off'; if (soundOn) beep(1); });
 

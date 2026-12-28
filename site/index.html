@@ -76,36 +76,18 @@
 </div>
 
 <section class="scene" id="rules" aria-labelledby="rules-h">
-  <div class="scene__col">
-    <div class="scene__head" data-shot="1" data-demo="Table tennis|l.r.l.l.r.l.r.r.l.l.l.r.l......">
+  <div class="scene__col scene__col--one" data-shot="1" data-cycle>
+    <div class="scene__head">
       <span class="rd-label rd-muted">Rules</span>
       <h2 class="statement" id="rules-h">It knows the rules.</h2>
       <p class="rd-lead">You press a button when someone scores. Scoreboard keeps track of the rest: who serves, when the set is won, when the half is over.</p>
     </div>
-    <div class="step" data-shot="1" data-demo="Table tennis|l.l.r.r.l.r.l.l.r.l.r.l.l.r.l.l......">
-      <span class="rd-label rd-muted">Table tennis</span>
-      <h3 class="rd-title">The dot is the serve.</h3>
-      <p>It moves every two points, and every point from 10-10. Sets count themselves: first to 11, two clear, best of five.</p>
-    </div>
-    <div class="step" data-shot="1" data-demo="Tennis|l.l.r.l.r.r.l.r.r.l.l.l.r.r.r.r......">
-      <span class="rd-label rd-muted">Tennis</span>
-      <h3 class="rd-title">Deuce. Advantage. Tiebreak.</h3>
-      <p>15, 30, 40 and everything after. Games, sets and the tiebreak at 6-6 are kept for you.</p>
-    </div>
-    <div class="step" data-shot="1" data-demo="Soccer|b....l........r......l............">
-      <span class="rd-label rd-muted">Soccer</span>
-      <h3 class="rd-title">A clock that understands added time.</h3>
-      <p>Each half counts up and keeps running past 45:00 until you stop it. The bar starts and stops the clock.</p>
-    </div>
-    <div class="step" data-shot="1" data-demo="Basketball|b..l......rr......l......ll......r......">
-      <span class="rd-label rd-muted">Basketball</span>
-      <h3 class="rd-title">Two points. Or three.</h3>
-      <p>One press is a basket. Press again and it becomes a three, once more and it is a free throw.</p>
-    </div>
-    <div class="step" data-shot="1" data-demo="Chess clock|r......l.........r.....l........r......">
-      <span class="rd-label rd-muted">Chess clock</span>
-      <h3 class="rd-title">Two clocks, one bar.</h3>
-      <p>Press your side when you have moved. The bar pauses both. It works for any game played in turns.</p>
+    <div class="rules">
+      <button type="button" class="rule" data-demo="Table tennis|l.r.l.l.r.l.r.r.l.l.l....."><span class="rd-label">Table tennis</span><span class="rule__t">The dot is the serve.</span><span class="rule__p">It moves every two points, and every point from 10-10. Sets count themselves: first to 11, two clear, best of five.</span></button>
+      <button type="button" class="rule" data-demo="Tennis|l.l.r.l.r.r.l.r.r.l.l....."><span class="rd-label">Tennis</span><span class="rule__t">Deuce. Advantage. Tiebreak.</span><span class="rule__p">15, 30, 40 and everything after. Games, sets and the tiebreak at 6-6 are kept for you.</span></button>
+      <button type="button" class="rule" data-demo="Soccer|b...l......r.....l........"><span class="rd-label">Soccer</span><span class="rule__t">A clock that understands added time.</span><span class="rule__p">Each half counts up and keeps running past 45:00 until you stop it. The bar starts and stops the clock.</span></button>
+      <button type="button" class="rule" data-demo="Basketball|b.l.....rr.....l.....ll......"><span class="rd-label">Basketball</span><span class="rule__t">Two points. Or three.</span><span class="rule__p">One press is a basket. Press again and it becomes a three, once more and it is a free throw.</span></button>
+      <button type="button" class="rule" data-demo="Chess clock|r.....l.......r.....l....."><span class="rd-label">Chess clock</span><span class="rule__t">Two clocks, one bar.</span><span class="rule__p">Press your side when you have moved. The bar pauses both. It works for any game played in turns.</span></button>
     </div>
   </div>
 </section>
