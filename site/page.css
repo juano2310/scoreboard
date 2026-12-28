@@ -47,6 +47,8 @@ html:not(.stage-on) [data-needs-stage] { display: none; }
 .rule__p { grid-column: 2; display: none; font-size: 15px; line-height: 1.5; color: var(--rd-muted); max-width: 30em; }
 .rule:hover, .rule[aria-current] { color: var(--rd-text); }
 .rule[aria-current] .rule__p { display: block; }
+.rule--plain { grid-template-columns: minmax(0, 1fr); }
+.rule--plain .rule__p { grid-column: 1; }
 @media (max-width: 559px) { .rule { grid-template-columns: 1fr; } .rule__p { grid-column: 1; } }
 
 /* three numbers between the opening and the story */
@@ -62,10 +64,10 @@ html:not(.stage-on) [data-needs-stage] { display: none; }
   html.stage-on .scene { padding: 0; }
   html.stage-on .scene__col { width: min(42%, 560px); gap: 0; }
   html.stage-on .scene__head, html.stage-on .step { min-height: 60vh; justify-content: center; }
-  html.stage-on .scene__col--one { min-height: 100vh; justify-content: center; gap: var(--rd-space-6); }
+  html.stage-on .scene__col--one { min-height: 84vh; justify-content: center; gap: var(--rd-space-6); }
   html.stage-on .scene__col--one .scene__head { min-height: 0; }
   html.stage-on .scene--hero .scene__col { min-height: calc(100vh - var(--rd-topbar-height)); justify-content: center; gap: var(--rd-space-6); }
-  html.stage-on .scene--play .scene__col { width: min(48%, 640px); min-height: 100vh; justify-content: center; gap: var(--rd-space-6); padding-top: var(--rd-space-9); padding-bottom: var(--rd-space-9); }
+  html.stage-on .scene--play .scene__col { width: min(48%, 640px); min-height: 84vh; justify-content: center; gap: var(--rd-space-5); padding-top: var(--rd-space-7); padding-bottom: var(--rd-space-7); }
   html.stage-on .scene--play .scene__head { min-height: 0; }
   html:not(.stage-on) .scene--hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: center; padding: var(--rd-space-9) 0; }
   html:not(.stage-on) .scene--hero .fallback { margin: 0 var(--rd-space-5); }
@@ -76,7 +78,7 @@ html:not(.stage-on) [data-needs-stage] { display: none; }
   html.stage-on .stage { top: var(--rd-topbar-height); bottom: auto; height: 42svh; z-index: 2; border-bottom: var(--rd-hairline) solid var(--rd-line); }
   html.stage-on .film { padding-top: 42svh; }
   html.stage-on .scene { padding: var(--rd-space-7) 0; }
-  html.stage-on .scene__head, html.stage-on .step { min-height: 38svh; justify-content: center; }
+  html.stage-on .scene__col { gap: var(--rd-space-5); }
   html.stage-on .scene__col--one .scene__head { min-height: 0; }
   html.stage-on .scene--play .scene__head { min-height: 0; }
   html.stage-on .scene--play .pad { position: sticky; top: calc(var(--rd-topbar-height) + 42svh); z-index: 1; background: var(--rd-bg); padding: var(--rd-space-3) 0; }
@@ -137,6 +139,7 @@ html.live [data-no-live] { display: none; }
 .steps li p { color: var(--rd-muted); max-width: 46em; }
 
 /* firmware installer */
+.install[hidden] { display: none; }
 .install { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rd-space-4); padding: 0 var(--rd-space-5); }
 .install .rd-status { white-space: normal; }
 esp-web-install-button { display: block; max-width: 100%; }

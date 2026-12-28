@@ -15,7 +15,7 @@ By [Risso Design](https://rissodesign.com/).
 | Part | State |
 |---|---|
 | Rules core, 35 sports | Written. 205 rule checks pass on a PC |
-| Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7). **Not yet run on the board** |
+| Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7) and is released by GitHub Actions. **Not yet run on the board** |
 | Web site | Built. A 3D scoreboard made from the CAD parts, its display lit by the rules core running as WebAssembly |
 | Case | Modelled and checked for collisions in CAD, both ways up. **Not yet printed** |
 | Button board | Laid out, DRC clean, Gerbers made. **Not yet ordered** |
@@ -69,6 +69,8 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 | `hardware/button_board` | The button board: KiCad project, Gerbers, BOM, placement file |
 | `site` | The web site, as GitHub Pages serves it |
 | `tools/build_site.py` | Puts `site/index.html` together from the tests, the firmware table and the CAD drawings |
+| `tools/pack_firmware.py` | Turns a firmware build into the files of a release |
+| `.github/workflows` | `release.yml` tests, builds and releases the firmware; `pages.yml` publishes the site with the latest release |
 
 ## Parts
 
@@ -141,7 +143,7 @@ slides through.
 
 Arduino IDE: open `firmware/scoreboard`, choose the board "ESP32S3 Dev Module" (USB CDC On Boot:
 Enabled, PSRAM: OPI PSRAM) and install the library "ESP32 HUB75 LED MATRIX PANEL DMA Display".
-The web site can also install the built image over USB from Chrome or Edge.
+The web site installs the latest release over USB from Chrome or Edge.
 
 Without the button board you can still try it: send `l`, `b` or `r` over serial for a press, and
 `L`, `B` or `R` for a hold.
@@ -151,6 +153,21 @@ The rules are tested on a PC:
 ```
 sh firmware/test/run.sh
 ```
+
+## Releases
+
+Every change to `firmware/scoreboard` that reaches `main` becomes a release, made by
+`.github/workflows/release.yml`: the rule tests run, the firmware is built for the ESP32-S3, and
+the release gets `scoreboard-full.bin` (for USB), `scoreboard-app.bin`, `manifest.json`,
+`SHA256SUMS.txt`, the print files of the case and the Gerbers of the button board. The version
+counts up by itself from the last tag, starting at 0.1.0. To choose one, run the workflow by hand
+(Actions > Release > Run workflow) with a version.
+
+After a release the Pages workflow puts the firmware beside the web site, where the installer on
+the site takes it from. A pull request that touches the firmware is tested and built, but not
+released.
+
+One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions.
 
 ## The web site
 

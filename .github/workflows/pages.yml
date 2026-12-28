@@ -1,10 +1,23 @@
-# Publishes the web site: https://juano2310.github.io/scoreboard/
-# One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions
+# Publishes the web site, https://juano2310.github.io/scoreboard/
+#
+#   /            the site (site/)
+#   /firmware/   the latest release, which is where the installer on the site takes the firmware from
+#
+# Runs after a release (workflow_run, because a release made by a workflow does not start others),
+# after a change to the site, or by hand.
+#
+# One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions.
 name: Pages
 on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
   push:
     branches: [main]
-    paths: ['site/**', '.github/workflows/pages.yml']
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,17 +26,28 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    name: Build the site
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: read
     steps:
       - uses: actions/checkout@v4
+      - name: Get the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p site/firmware
+          if tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null); then
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir site/firmware \
+              --pattern 'scoreboard-*.bin' --pattern manifest.json --pattern SHA256SUMS.txt
+          else
+            echo "::warning::No release yet, so the site has no firmware to install."
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
   deploy:
+    name: Deploy
     needs: build
     runs-on: ubuntu-latest
     permissions:

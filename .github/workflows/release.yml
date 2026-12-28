@@ -1,0 +1,161 @@
+# Tests and builds the firmware for every pull request that changes it, and publishes a release each
+# time such a change is merged to main.
+#
+# A release holds scoreboard-full.bin (for USB), scoreboard-app.bin (the firmware alone),
+# manifest.json and SHA256SUMS.txt, plus the print files of the case and the Gerbers of the button
+# board as two zip files. Afterwards pages.yml puts the firmware on the web site, which is where the
+# installer on the site takes it from.
+#
+# Versions count up by themselves: the last release with its last number raised by one, 0.1.0 if there
+# is none. To start a new series, run this by hand (Actions > Release > Run workflow) with a version.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "firmware/scoreboard/**"
+  pull_request:
+    paths:
+      - "firmware/**"
+      - "tools/pack_firmware.py"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, e.g. 0.2.0 (empty = next after the last release)
+        required: false
+
+permissions:
+  contents: read
+
+# One at a time, so two merges cannot take the same version.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ESP32_CORE: "3.3.7"
+  # the libraries, at the commits the firmware was last built and checked against
+  LIB_HUB75: "mrcodetastic/ESP32-HUB75-MatrixPanel-DMA 188c77b00aeb6f70a3398eb20d8a1b3c006ff9bb"
+  LIB_GFX: "adafruit/Adafruit-GFX-Library b64896f02d55c56e97f10842d90bf1584d2f235e"
+  LIB_BUSIO: "adafruit/Adafruit_BusIO 3b8364267c3ee6e16bad91bc2101aefbd5b5915f"
+  FQBN: "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB"
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the version is worked out from the release tags
+
+      - name: Test the rules on a PC
+        run: sh firmware/test/run.sh
+
+      - name: Work out the version
+        id: version
+        env:
+          ASKED: ${{ inputs.version }}
+        run: |
+          if [ -n "$ASKED" ]; then
+            version="${ASKED#v}"
+          else
+            last=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+            if [ -z "$last" ]; then
+              version=0.1.0
+            else
+              IFS=. read -r major minor patch <<< "${last#v}"
+              version="$major.$minor.$((patch + 1))"
+            fi
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$version' is not a version like 1.2.3"; exit 1
+          fi
+          if [ -n "$(git tag --list "v$version")" ]; then
+            echo "::error::v$version has already been released"; exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then version="$version-dev"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building $version"
+
+  firmware:
+    name: Firmware
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: Keep the ESP32 tools between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/.arduino15
+          key: arduino-${{ env.ESP32_CORE }}
+
+      - name: Install the ESP32 core and the libraries
+        run: |
+          arduino-cli config init --overwrite --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install "esp32:esp32@$ESP32_CORE"
+          mkdir -p ~/Arduino/libraries
+          for lib in "$LIB_HUB75" "$LIB_GFX" "$LIB_BUSIO"; do
+            set -- $lib
+            git clone --quiet "https://github.com/$1.git" ~/Arduino/libraries/"$(basename "$1")"
+            git -C ~/Arduino/libraries/"$(basename "$1")" checkout --quiet "$2"
+          done
+
+      - name: Build
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          sketch=firmware/scoreboard
+          sed -i "s/^#define FW_VERSION .*/#define FW_VERSION \"$VERSION\"/" "$sketch/version.h"
+          arduino-cli compile --fqbn "$FQBN" --warnings default --build-path "$RUNNER_TEMP/build" "$sketch"
+          python3 tools/pack_firmware.py "$VERSION" "$RUNNER_TEMP/build" dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Publish
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [check, firmware]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the tag and the release
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware
+          path: dist
+
+      - name: Add the print files and the Gerbers
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          (cd hardware/case/out && zip -q -r "$GITHUB_WORKSPACE/dist/scoreboard-case-$VERSION.zip" .)
+          cp hardware/button_board/fab/gerbers_scoreboard_buttons.zip "dist/scoreboard-button-board-gerbers-$VERSION.zip"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          cat > notes.md <<'NOTES'
+          **Install:** https://juano2310.github.io/scoreboard/#build in Chrome or Edge, with the driver board on USB. Or flash `scoreboard-full.bin` at address 0.
+
+          **Also here:** the print files of the case and the Gerbers of the button board, as they were when this firmware was built.
+          NOTES
+          gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Scoreboard $VERSION" --notes-file notes.md --generate-notes

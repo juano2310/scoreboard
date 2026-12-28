@@ -99,8 +99,10 @@ function demoStep() {
   prog.at = now() + (ch === '.' ? 330 : ch === ch.toLowerCase() ? 330 : 1150);
 }
 
+let rowShot = null;                                   // a row can ask the 3D view for its own camera position
 function showRule(i) {
   cycleAt = i;
+  rowShot = cycle[i].dataset.rowShot !== undefined ? +cycle[i].dataset.rowShot : null;
   cycle.forEach((r, k) => { if (k === i) r.setAttribute('aria-current', 'true'); else r.removeAttribute('aria-current'); });
   setProgram(cycle[i].dataset.demo);
 }
@@ -130,7 +132,7 @@ function watch() {
   if (best === activeEl) return;
   activeEl = best;
   if (!best) return;
-  cycle = null;
+  cycle = null; rowShot = null;
   if (best.dataset.mode === 'play') { enterPlay(); return; }
   if (mode === 'play') keep();
   mode = 'demo';
@@ -199,7 +201,7 @@ async function start() {
   if (!reduced && !new URLSearchParams(location.search).has('flat') && webgl2()) {
     try {
       const m = await import('./stage.js');
-      stage = await m.start({ frame: () => lastFrame, version: () => version, pressed });
+      stage = await m.start({ frame: () => lastFrame, version: () => version, pressed, shot: () => rowShot });
       root.classList.add('stage-on');
       for (const b of $$('[data-body]')) b.addEventListener('click', () => { stage.setBody(b.dataset.body); for (const o of $$('[data-body]')) o.setAttribute('aria-pressed', String(o === b)); });
     } catch (e) { stage = null; }
@@ -224,4 +226,12 @@ async function start() {
   new ResizeObserver(() => { if (x) draw(true); }).observe(document.body);
   requestAnimationFrame(loop);
 }
+// the installer shows once a release has put its firmware beside the page (see .github/workflows/pages.yml)
+fetch('firmware/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => {
+  if (!m || !m.version) return;
+  for (const e of $$('[data-fw-version]')) e.textContent = m.version;
+  for (const id of ['installer', 'fw-line']) { const e = document.getElementById(id); if (e) e.hidden = false; }
+  const none = document.getElementById('no-release'); if (none) none.hidden = true;
+}).catch(() => { /* no release yet */ });
+
 if ('WebAssembly' in window) start();

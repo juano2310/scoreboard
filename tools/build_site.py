@@ -168,7 +168,7 @@ def main():
     ex_svg, ex_tags = exploded(D)
     page = open(os.path.join(SITE, "src", "index.html"), encoding="utf-8").read()
     fill = {
-        "%COUNT%": str(len(sports)), "%CHECKS%": m.group(2), "%VERSION%": open(os.path.join(ROOT, "VERSION")).read().strip(),
+        "%COUNT%": str(len(sports)), "%CHECKS%": m.group(2),
         "%SITE_URL%": a.site_url, "%REPO%": a.repo, "%MARK%": MARK,
         "%HERO_SVG%": hero_svg, "%HERO_LED%": hero_led, "%SPORTS%": sports_rows(sports),
         "%EXPLODED_SVG%": ex_svg, "%EXPLODED_TAGS%": ex_tags,

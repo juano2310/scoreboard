@@ -18,6 +18,10 @@
 #include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
 #include "driver/gpio.h"
 #include "src/core/sb_core.h"
+#include "version.h"
+
+// found in the built image by tools/pack_firmware.py, and printed when the board starts
+static const char FW_TAG[] = "SCOREBOARD-FW=" FW_VERSION ";";
 
 // HUB75 pins of the Waveshare ESP32-S3-RGB-Matrix (the values its own examples use)
 constexpr int PIN_R1 = 4, PIN_G1 = 5, PIN_B1 = 6, PIN_R2 = 7, PIN_G2 = 15, PIN_B2 = 16;
@@ -106,6 +110,7 @@ void playSounds() { while (sb_sound()) {} }
 
 void setup() {
   Serial.begin(115200);
+  Serial.println(FW_TAG);
 
   HUB75_I2S_CFG::i2s_pins pins = {PIN_R1, PIN_G1, PIN_B1, PIN_R2, PIN_G2, PIN_B2,
                                   PIN_A, PIN_B, PIN_C, PIN_D, PIN_E, PIN_LAT, PIN_OE, PIN_CLK};

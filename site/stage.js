@@ -139,6 +139,8 @@ export async function start(api) {
   const measure = () => { marks = [...document.querySelectorAll('[data-shot]')].map((e) => { const r = e.getBoundingClientRect(); return { y: r.top + scrollY + Math.min(r.height, innerHeight) / 2, s: SHOTS[+e.dataset.shot] }; }).sort((a, b) => a.y - b.y); };
   const KEYS = ['az', 'el', 'dist', 'sx', 'flip', 'explode'];
   function wanted() {
+    const row = api.shot();                             // the row being shown has its own view of the board
+    if (row != null) { const o = {}; for (const k of KEYS) o[k] = SHOTS[row][k] || 0; return o; }
     const y = scrollY + innerHeight * (wide ? .5 : .62);
     let a = marks[0], b = marks[0];
     for (let i = 0; i < marks.length; i++) { if (marks[i].y <= y) { a = marks[i]; b = marks[Math.min(i + 1, marks.length - 1)]; } }
@@ -160,7 +162,7 @@ export async function start(api) {
     if (!running) return;
     resize();
     const dt = Math.min(.1, (now - last) / 1000); last = now;
-    const want = wanted(), k = 1 - Math.exp(-dt * 5.5);
+    const want = wanted(), k = 1 - Math.exp(-dt * 4);
     for (const key of KEYS) cur[key] = lerp(cur[key], want[key], k);
 
     const v = api.version();
