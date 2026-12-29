@@ -92,9 +92,9 @@ GROOVE_D = 0.8                 # depth; the groove is GROOVE_FLOOR + 2 x GROOVE_
 GROOVE_PITCH, GROOVE_Y0, GROOVE_N = 3.6, 5.2, 11      # Y0: middle of the first groove
 
 # Feet: four clear push-in silicone "tusk" feet, the "5 mm" size, as on the screw dispenser and Tap Deck.
-# The stem goes through a 3 mm base and its barbs catch on the inside. The seller's drawing gives a
-# 4.5 mm stem; the barbs measure about 4.7 to 5.0 mm on its photo, so the hole has to be smaller than that.
-FOOT_HOLE = 4.6                # stem hole. fit_test_ribs_and_feet.stl tries 4.4 to 5.0: put the best one here
+# The stem goes through a 3 mm base and its barbs catch on the inside. A 5.0 mm hole in a 3 mm base
+# holds them well on the printed Tap Deck.
+FOOT_HOLE = 5.0                # stem hole. fit_test_ribs_and_feet.stl tries 4.4 to 5.0 if yours is loose
 FOOT_BARB = 4.9                # barbs, for the check
 FOOT_BASE = 3.0                # wall left under the barbs
 FOOT_POCKET = 7.5              # room for the barbs behind that wall
