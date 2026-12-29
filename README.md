@@ -17,7 +17,7 @@ By [Risso Design](https://rissodesign.com/).
 | Rules core, 35 sports | Written. 205 rule checks pass on a PC |
 | Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7) and is released by GitHub Actions. **Not yet run on the board** |
 | Web site | Built. A 3D scoreboard made from the CAD parts, its display lit by the rules core running as WebAssembly |
-| Case | Modelled and checked for collisions in CAD, both ways up. **Not yet printed** |
+| Case | Modelled and checked for collisions in CAD, both ways up. A first body was printed in December 2026: its square side ribs sagged, so the ribs now have 45 degree sides. **The new body is not yet printed** |
 | Button board | Laid out, DRC clean. First boards ordered in December 2026, black mask. **Not yet tested** |
 | Sound | The core decides when to beep. The driver board's codec is not wired up yet |
 
@@ -86,6 +86,7 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 | 7 | M3 x 6 button-head screw | 6 button pins, 1 socket clamp |
 | 6 | M3 washer, 7 mm across, 0.5 mm thick | Under the button pin screws |
 | 1 | 1/4"-20 heat-set insert | Tripod thread, 8.0 mm hole |
+| 4 | Clear silicone push-in "tusk" feet, 5 mm size | 8.5 mm head, 3 mm thick, 7.5 mm barbed stem. The ones on the screw dispenser and Tap Deck |
 
 ## The case
 
@@ -105,8 +106,11 @@ the way back, flush with the floor of the groove. A longer one sits further out.
 | `back_cover.stl` | Outside face on the bed, no supports |
 | `round_button_x2.stl` | Print 2, top face on the bed |
 | `bar_button.stl` | Top face on the bed |
-| `fit_test_*.stl` | Small pieces to try the switch, the tripod insert, the USB socket and a wall screw first |
+| `fit_test_*.stl` | Small pieces to try the switch, the tripod insert, the USB socket, a wall screw, and the side ribs with two feet first |
 | `scoreboard_assembly.step` | The whole thing, for CAD |
+
+The side ribs run parallel to the layers, so their grooves have 45 degree sides and print without
+sagging. The four holes for the feet go through a 3 mm base; `FOOT_HOLE` sets their size, 5.0 mm.
 
 Every number is at the top of `scoreboard_case.py`. `python3 scoreboard_case.py` rebuilds the files
 and `python3 check_case.py` checks that no two parts collide, with the back plate both ways up, and
@@ -138,6 +142,8 @@ slides through.
 5. Push the USB-C socket into the tunnel in the back plate from inside, long side upright, and
    tighten the M3 x 6 screw in the side of the holder. Plug the ribbon into the driver board.
 6. Close the back with eight M3 x 10 screws, groove down or groove up.
+7. Push the four feet into the holes in the base from underneath until the heads sit flat. Their barbs
+   catch behind the 3 mm base.
 
 ## Firmware
 

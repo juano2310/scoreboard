@@ -20,3 +20,12 @@ piece = cov.intersect(sc.box(sc.KEY_X[1] - 12, sc.KEY_X[1] + 12, sc.DB - 10, sc.
                              sc.KEY_Z - 12, sc.KEY_Z + sc.KEY_TRAVEL + 12))
 piece = piece.rotate((0, 0, 0), (1, 0, 0), -90).translate((0, -sc.KEY_Z, sc.D))
 cq.exporters.export(piece, "out/fit_test_keyhole.stl", tolerance=0.03, angularTolerance=0.15)
+
+# Side ribs and both foot holes on one side, cut from the real body, front face down like the body prints
+b = sc.make_body()
+piece = b.intersect(sc.box(sc.FOOT_X[1] - 10, sc.W / 2 + 1, -1, sc.DB + 1, -1, 18))
+piece = piece.rotate((0, 0, 0), (1, 0, 0), 90)
+bb = piece.val().BoundingBox()
+piece = piece.translate((-(bb.xmin + bb.xmax) / 2, -(bb.ymin + bb.ymax) / 2, -bb.zmin))
+cq.exporters.export(piece, "out/fit_test_ribs_and_feet.stl", tolerance=0.03, angularTolerance=0.15)
+print("exported fit_test_ribs_and_feet.stl")

@@ -6,6 +6,7 @@ a["switches"] = sc.make_switch_mocks()
 a["retainers"] = sc.make_retainer_mocks()
 a["socket"] = sc.socket_mock()
 a["wall_screws"] = sc.make_wall_screw_mocks()
+a["feet"] = sc.make_feet_mock()
 a["clamp"] = sc.clamp_screw_mock()
 a["plug"] = sc.make_usb_plug_mock()
 a["socket_long"] = sc.socket_mock(length=20.0, out=sc.CH_D)      # long socket slid out flush with the back

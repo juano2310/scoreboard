@@ -9,6 +9,7 @@ Outputs STL (print orientation) + STEP (assembled) into ./out
 
 Global frame (assembled):  X = width, Y = depth (0 = front), Z = height (0 = bottom)
 """
+import math
 import os
 import cadquery as cq
 
@@ -84,8 +85,19 @@ J2_POCKET = (J2_X - 5.5, J2_X + 5.5, BTN_Y + 1.4, BTN_Y + 14.0, 3.6)   # x0, x1,
 TRIPOD_INSERT_D = 8.0          # hole for the insert
 TRIPOD_Y = D / 2               # thread centre from the front (centred)
 
-# Side ribs
-GROOVE_W, GROOVE_D, GROOVE_PITCH, GROOVE_Y0, GROOVE_N = 1.2, 0.8, 3.6, 4.6, 11
+# Side ribs. They run parallel to the layers when the body prints on its front, so the grooves have
+# sides at 45 degrees: with square grooves the first layer of every rib hangs in the air and sags.
+GROOVE_FLOOR = 0.5             # flat at the bottom of a groove
+GROOVE_D = 0.8                 # depth; the groove is GROOVE_FLOOR + 2 x GROOVE_D wide at the surface
+GROOVE_PITCH, GROOVE_Y0, GROOVE_N = 3.6, 5.2, 11      # Y0: middle of the first groove
+
+# Feet: four clear push-in silicone "tusk" feet, the "5 mm" size, as on the screw dispenser and Tap Deck.
+# The stem goes through a 3 mm base and its barbs catch on the inside.
+FOOT_HOLE = 5.0                # stem hole. If your printer wants another size, change it here
+FOOT_BASE = 3.0                # wall left under the barbs
+FOOT_POCKET = 7.5              # room for the barbs behind that wall
+FOOT_HEAD_D, FOOT_HEAD_H, FOOT_STEM = 8.5, 3.0, 7.5
+FOOT_X, FOOT_Y = [-105.0, 105.0], [6.5, 36.5]
 
 # USB-C, centred low on the back. The socket faces OUT THE BACK, at the floor of a groove that
 # is open at the back and at the bottom edge. A right-angle plug sits inside the groove with its
@@ -148,6 +160,25 @@ def cyl_y(x, z, y0, y1, r):
 def rrect_y(x, z, y0, y1, w, h, r):
     """Rounded rectangle prism along Y."""
     return box(x - w / 2, x + w / 2, y0, y1, z - h / 2, z + h / 2).edges("|Y").fillet(r)
+
+
+def teardrop_z(x, y, z0, z1, r):
+    """Cylinder along Z with a 45 degree peak towards +Y, so it prints without support on the front face."""
+    k = r / math.sqrt(2)
+    peak = (cq.Workplane("XY").polyline([(x - k, y + k), (x, y + 2 * k), (x + k, y + k), (x, y)]).close()
+            .extrude(z1 - z0).translate((0, 0, z0)))
+    return cyl_z(x, y, z0, z1, r).union(peak)
+
+
+def make_feet_mock():
+    """The four feet pushed home: heads under the case, barbed stems inside."""
+    m = None
+    for fx in FOOT_X:
+        for fy in FOOT_Y:
+            f = cyl_z(fx, fy, -FOOT_HEAD_H, 0.0, FOOT_HEAD_D / 2).union(cyl_z(fx, fy, -0.01, FOOT_BASE + 0.1, FOOT_HOLE / 2 - 0.05))
+            f = f.union(cyl_z(fx, fy, FOOT_BASE, FOOT_STEM, FOOT_HOLE / 2 + 0.6))
+            m = f if m is None else m.union(f)
+    return m
 
 
 def cyl_x(y, z, x0, x1, r):
@@ -263,9 +294,11 @@ def make_body():
     b = b.cut(cyl_z(0, TRIPOD_Y, -1, B + 1, TRIPOD_INSERT_D / 2))
     b = b.cut(cq.Solid.makeCone(TRIPOD_INSERT_D / 2 + 0.6, TRIPOD_INSERT_D / 2, 0.6,
                                 cq.Vector(0, TRIPOD_Y, -0.01), cq.Vector(0, 0, 1)))
-    for fx in (-105.0, 105.0):
-        for fy in (9.0, 35.0):
-            b = b.cut(cyl_z(fx, fy, -0.01, 0.8, 6.25))
+    for fx in FOOT_X:
+        for fy in FOOT_Y:
+            b = b.cut(cyl_z(fx, fy, -1, B + 1, FOOT_HOLE / 2))
+            # the pocket ends in a 45 degree peak towards the back, which is up when the body prints
+            b = b.cut(teardrop_z(fx, fy, FOOT_BASE, B + 1, FOOT_POCKET / 2))
 
     # notches at the back of the bottom and top walls: the USB-C cable groove runs out through
     # one of them, and a tab on the cover fills the other
@@ -275,10 +308,11 @@ def make_body():
     # --- side ribs ---
     for i in range(GROOVE_N):
         y = GROOVE_Y0 + i * GROOVE_PITCH
+        f, w = GROOVE_FLOOR / 2, GROOVE_FLOOR / 2 + GROOVE_D + 0.5
         for sx in (-1, 1):
-            x0 = sx * (W / 2 - GROOVE_D)
-            x1 = sx * (W / 2 + 1)
-            b = b.cut(box(min(x0, x1), max(x0, x1), y, y + GROOVE_W, -1, H + 1))
+            xf, xo = sx * (W / 2 - GROOVE_D), sx * (W / 2 + 0.5)
+            b = b.cut(cq.Workplane("XY").polyline([(xf, y - f), (xo, y - w), (xo, y + w), (xf, y + f)]).close()
+                      .extrude(H + 2).translate((0, 0, -1)))
     return b
 
 
