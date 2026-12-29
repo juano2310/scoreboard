@@ -255,7 +255,13 @@ def make_body():
     pcb_back = BTN_Y + PCB_HY + 0.7
     for (x0, x1, z0, z1) in boss_blocks():
         y0 = pcb_back if z0 >= Z_PT - 0.01 else Y_BAY       # top blocks start behind the PCB
-        b = b.union(box(x0, x1, y0, DB, z0 - 0.01, z1 + 0.01))
+        blk = box(x0, x1, y0, DB, z0 - 0.01, z1 + 0.01)
+        if z0 >= Z_PT - 0.01:
+            # these start in mid-air when the body prints on its front: a 45 degree underside grows out of the wall
+            t = z1 - z0
+            blk = blk.cut(cq.Workplane("YZ").polyline([(y0 - 1, z1), (y0, z1), (y0 + t + 0.1, z0 - 0.1), (y0 - 1, z0 - 0.1)]).close()
+                          .extrude(x1 - x0 + 2).translate((x0 - 1, 0, 0)))
+        b = b.union(blk)
     b = b.union(box(-10.0, 10.0, Y_BAY, TRIPOD_BLOCK_Y1, BOTW - 0.01, B + 0.01))
 
     # pocket for the J2 connector, its plug and the cable bend
