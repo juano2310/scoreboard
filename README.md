@@ -110,7 +110,9 @@ the way back, flush with the floor of the groove. A longer one sits further out.
 | `scoreboard_assembly.step` | The whole thing, for CAD |
 
 The side ribs run parallel to the layers, so their grooves have 45 degree sides and print without
-sagging. The four holes for the feet go through a 3 mm base; `FOOT_HOLE` sets their size, 5.0 mm.
+sagging. The four holes for the feet are 4.6 mm, a little under the barbs, and go
+through a 3 mm base. `fit_test_ribs_and_feet.stl` has holes from 4.4 to 5.0 mm: put the size that holds
+best in `FOOT_HOLE`.
 
 Every number is at the top of `scoreboard_case.py`. `python3 scoreboard_case.py` rebuilds the files
 and `python3 check_case.py` checks that no two parts collide, with the back plate both ways up, and

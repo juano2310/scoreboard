@@ -21,9 +21,20 @@ piece = cov.intersect(sc.box(sc.KEY_X[1] - 12, sc.KEY_X[1] + 12, sc.DB - 10, sc.
 piece = piece.rotate((0, 0, 0), (1, 0, 0), -90).translate((0, -sc.KEY_Z, sc.D))
 cq.exporters.export(piece, "out/fit_test_keyhole.stl", tolerance=0.03, angularTolerance=0.15)
 
-# Side ribs and both foot holes on one side, cut from the real body, front face down like the body prints
+# Side ribs, and foot holes in four sizes marked underneath, in the real base thickness.
+# Cut from the real body, front face down like the body prints, so the holes come out the same.
 b = sc.make_body()
-piece = b.intersect(sc.box(sc.FOOT_X[1] - 10, sc.W / 2 + 1, -1, sc.DB + 1, -1, 18))
+x0, x1, fx = sc.FOOT_X[1] - 10, sc.W / 2 + 1, sc.FOOT_X[1]
+piece = b.intersect(sc.box(x0, x1, -1, sc.DB + 1, -1, 18))
+for fy in sc.FOOT_Y:                                        # close the two holes of the body first
+    piece = piece.union(sc.box(fx - 5, fx + 5, max(fy - 5, 2), min(fy + 6, 42.5), 0, sc.BOTW))
+for i, d in enumerate((4.4, 4.6, 4.8, 5.0)):
+    fy = 6.5 + 10.0 * i
+    piece = piece.cut(sc.cyl_z(fx, fy, -1, sc.B + 1, d / 2))
+    piece = piece.cut(sc.teardrop_z(fx, fy, sc.FOOT_BASE, sc.B + 1, sc.FOOT_POCKET / 2))
+    mark = (cq.Workplane("XY").text(f"{d:.1f}", 5.0, 0.6, combine=False, halign="center", valign="center")
+            .rotate((0, 0, 0), (0, 1, 0), 180).translate((fx + 12, fy, 0.5)))
+    piece = piece.cut(mark)
 piece = piece.rotate((0, 0, 0), (1, 0, 0), 90)
 bb = piece.val().BoundingBox()
 piece = piece.translate((-(bb.xmin + bb.xmax) / 2, -(bb.ymin + bb.ymax) / 2, -bb.zmin))
