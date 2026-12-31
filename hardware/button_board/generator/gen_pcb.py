@@ -100,6 +100,8 @@ for ref, cx in SW_X.items():
     else:            place(ref, cx + 6.25, 2.5, 180)
 place('U1', 68.0, 0.0, 0, bottom=True)
 place('C1', 68.0, 4.6, 180, bottom=True)
+place('R1', 73.6, 4.5, 180, bottom=True)     # pad 1, 3V3, towards each other
+place('R2', 78.0, 4.5, 0, bottom=True)
 # headers on the underside, bodies outwards. Seen from below they are the same part turned half a turn,
 # so pin 1 is at the back on J1 and at the front on J2: the rows line up by net, not by number
 place('J1', HDR_X['J1'], HDR_Y - 3 * 2.54, 180, bottom=True)
@@ -160,6 +162,16 @@ track([p['4'], (62.8, p['4'][1])], 'GND', w=0.4)
 via(62.8, p['4'][1], 'GND')
 track([c1g, (66.0, c1g[1])], 'GND', w=0.4)
 via(65.6, c1g[1] + 0.9, 'GND'); track([(66.0, c1g[1]), (65.6, c1g[1] + 0.9)], 'GND', w=0.4)
+
+# the pull-ups: 3V3 between them, the two signals cross it on the top side
+r = {(a, b): padpos(a, b) for a in ('R1', 'R2') for b in '12'}
+track([(75.8, p['8'][1]), (75.8, r['R1', '1'][1])], '+3V3', w=0.4)
+track([r['R1', '1'], r['R2', '1']], '+3V3', w=0.4)
+for ref, net, x0, pin in (('R1', '/SCL', 73.4, '6'), ('R2', '/SDA', 74.2, '7')):
+    x1, y1 = r[ref, '2']
+    via(x0, p[pin][1], net); via(x1, 2.85, net)
+    track([(x0, p[pin][1]), (x1, 2.85)], net, layer=pcbnew.F_Cu)
+    track([(x1, 2.85), (x1, y1)], net)
 
 # KiCad 7 treats duplicated pad numbers as separate pads: join each switch's two signal pads
 for ref, net in (('SW1', '/IO0'), ('SW2', '/IO1'), ('SW3', '/IO2'), ('SW4', '/IO3')):
@@ -246,10 +258,11 @@ for name in ('GND', '3V3', 'SDA', 'SCL'):       # between the headers, for both 
         txt(name, sum(HDR_X.values()) / 2, j1['+3V3' if name == '3V3' else name][1], layer, 0.8, th=0.12)
 txt('J1 DRIVER', 76.6, -2.7, pcbnew.B_SilkS, 0.8, th=0.12)
 txt('J2 ESP32-C6', 85.7, -2.7, pcbnew.B_SilkS, 0.8, th=0.12)
-txt('DRIVER: SCL=IO45 SDA=IO46', 81.5, 3.8, pcbnew.B_SilkS, 0.8, th=0.12)
-txt('ESP32-C6: SDA=20 SCL=19', 81.5, 5.3, pcbnew.B_SilkS, 0.8, th=0.12)
+txt('SCL: IO45, C6 19', 87.4, 3.9, pcbnew.B_SilkS, 0.8, th=0.12)
+txt('SDA: IO46, C6 20', 87.4, 5.3, pcbnew.B_SilkS, 0.8, th=0.12)
 txt('PCA9536 0x41', 62.4, -5.2, pcbnew.B_SilkS, 0.8, th=0.12)
-txt('SCOREBOARD BUTTONS v3', 0, -4.6, pcbnew.B_SilkS, 1.0)
+txt('R1 2.2k', 73.2, 6.0, pcbnew.B_SilkS, 0.8, th=0.12); txt('R2 2.2k', 78.7, 6.0, pcbnew.B_SilkS, 0.8, th=0.12)
+txt('SCOREBOARD BUTTONS v4', 0, -4.6, pcbnew.B_SilkS, 1.0)
 txt('J1 AND J2 ARE THE SAME BUS', 22.0, -4.6, pcbnew.B_SilkS, 0.8, th=0.12)
 for ref, fp in FP.items():
     fp.Reference().SetTextSize(VECTOR2I(mm(0.8), mm(0.8))); fp.Reference().SetTextThickness(mm(0.12))
@@ -257,7 +270,7 @@ for ref, fp in FP.items():
 for ref in SW_X:
     FP[ref].Reference().SetPosition(V(SW_X[ref], -1.0 if ref != 'SW4' else 1.0))
 FP['U1'].Reference().SetPosition(V(68.0, -3.3)); FP['C1'].Reference().SetPosition(V(64.6, 4.6))
-for ref in HDR_X: FP[ref].Reference().SetVisible(False)      # the text next to them says more
+for ref in (*HDR_X, 'R1', 'R2'): FP[ref].Reference().SetVisible(False)      # the text next to them says more
 
 filler = pcbnew.ZONE_FILLER(board)
 filler.Fill(board.Zones())

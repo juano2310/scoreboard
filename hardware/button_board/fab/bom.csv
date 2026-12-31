@@ -1,6 +1,7 @@
 Designator,Qty,Value,Footprint,MPN / part,Side,Who fits it
 U1,1,PCA9536,SOIC-8 3.9 mm,PCA9536D (NXP) or PCA9536DR (TI),bottom,fab assembly or hand solder
 C1,1,100nF,0805,100 nF X7R 16 V or higher,bottom,fab assembly or hand solder
+R1 R2,2,2.2k,0805,"2.2 k 5 % or better, pull-ups of SCL and SDA",bottom,fab assembly or hand solder
 J1,1,1x4 pin header 2.54 mm,"right-angle, THT","any 2.54 mm 1x4 right-angle male header, plastic 2.5 mm high",bottom,"you, before fitting into the case (driver board)"
 J2,1,1x4 pin header 2.54 mm,"right-angle, THT",same as J1,bottom,"you, only for the optional ESP32-C6"
 SW1 SW2 SW3 SW4,4,12x12x7.3 mm tactile,"THT 4-pin, 12.5 x 5.0 mm legs","any 12x12x7.3 mm 4-pin tact switch, legs 3 mm or longer",top,"you, after fitting into the case"

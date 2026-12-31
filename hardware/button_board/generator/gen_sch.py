@@ -64,6 +64,7 @@ def pin_xy(lib_id, num, X, Y):
 G = 1.27
 UX, UY = 100 * G, 70 * G                # U1
 CX, CY = 80 * G, 70 * G                 # C1
+RX, RY = (92 * G, 102 * G), 100 * G     # R1, R2
 JX, JY = 56 * G, 70 * G                 # J1, with J2 below it (J2 mirrored: GND is at the bottom on both)
 SWX = 130 * G
 SWY = [56 * G, 68 * G, 80 * G, 92 * G]
@@ -82,6 +83,8 @@ for ref, (lib_id, value, fp, extra) in P.PARTS.items():
         X, Y = UX, UY; refat, valat = (X + 3.81, Y - 10.16), (X + 3.81, Y - 8.89)
     elif ref == 'C1':
         X, Y = CX, CY; refat, valat = (X + 2.54, Y - 1.27), (X + 2.54, Y + 1.27)
+    elif ref in ('R1', 'R2'):
+        X, Y = RX[int(ref[1]) - 1], RY; refat, valat = (X + 2.54, Y - 2.54), (X + 2.54, Y)
     elif ref == 'J1':
         X, Y = JX, JY; refat, valat = (X + 3.81, Y - 5.08), (X + 3.81, Y - 2.54)
     elif ref == 'J2':
@@ -108,8 +111,8 @@ wire(c1p, (c1p[0] - 10.16, c1p[1])); pwr('PWR_FLAG', c1p[0] - 10.16, c1p[1])
 wire(c1g, (c1g[0] - 10.16, c1g[1])); pwr('PWR_FLAG', c1g[0] - 10.16, c1g[1])
 
 text('J1 and J2 are one I2C bus: either board on either header. Driver board: SCL = IO45, SDA = IO46.', 50.8, 38 * G)
-text('No external pull-ups: IO45 and IO46 are strapping pins and must not be pulled high at reset.', 50.8, 40 * G)
-text('Firmware enables the ESP32 internal pull-ups; run the bus at 50 kHz or slower.', 50.8, 42 * G)
+text('R1 and R2: the driver board pulls IO45 and IO46 down with 10 k each (its R59, R60), too strong for the internal pull-ups.', 50.8, 40 * G)
+text('IO46 high at reset blocks USB flashing: unplug the cable for it. IO45 is ignored, eFuse sets VDD_SPI in the WROOM-2 module.', 50.8, 42 * G)
 text('PCA9536 address 0x41. Inputs read 0 when pressed (internal 100k pull-ups, switches to GND).', 50.8, 44 * G)
 text('IO0 left button, IO1 bar left switch, IO2 bar right switch, IO3 right button.', 50.8, 46 * G)
 text('ESP32-C6 SuperMini (address 0x42): SDA = 20, SCL = 19. It is powered from 3V3 on the same header.', 50.8, 48 * G)
@@ -128,7 +131,7 @@ doc = f'''(kicad_sch (version 20230121) (generator eeschema)
   (title_block
     (title "Scoreboard button board")
     (date "{datetime.date(2026, 12, 31).isoformat()}")
-    (rev "3")
+    (rev "4")
     (comment 1 "4 tactile switches on a PCA9536 I2C expander, 2 GPIO pins")
   )
 
