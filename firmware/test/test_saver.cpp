@@ -18,10 +18,19 @@ static int fails = 0, checks = 0;
 static const uint32_t MIN = 60000;
 static void run(uint32_t ms) { for (uint32_t t = 0; t < ms; t += 20) { T += 20; sb_tick(T); } }
 static void rest(uint32_t ms) { for (uint32_t t = 0; t < ms; t += 500) { T += 500; sb_tick(T); } }        // the same for long times, in larger steps
-// Two quick presses of a button are something else (see doublePress), so for tap the same one again waits.
+// Two quick presses of a button are something else (see doublePress). So tap waits until a point counts, and with the bar
+// until the next press is a new one.
 static int lastId = -1; static uint32_t lastT;
 static void press(int id) { sb_button(id, 1, T); T += 60; sb_tick(T); sb_button(id, 0, T); sb_tick(T); lastId = id; lastT = T; }
-static void tap(int id) { if (id == lastId && T - lastT < 500) run(500 - (T - lastT)); press(id); }
+static bool chooses() {                                // sports where a side button does something else than score a point
+  for (const char *c : {"Basketball", "3x3 basketball", "Rugby", "American football", "Chess clock", "Countdown"}) if (!strcmp(sb_sport_name(sb_sport()), c)) return true;
+  return false;
+}
+static void tap(int id) {
+  if (id == SB_BAR && lastId == id && T - lastT < 400) run(400 - (T - lastT));
+  press(id);
+  if (id != SB_BAR && !sb_get(SB_G_MENU) && !chooses()) run(400);
+}
 static void hold(int id) { sb_button(id, 1, T); run(800); sb_button(id, 0, T); sb_tick(T); }
 static int G(int w) { return sb_get(w); }
 static int find(const char *name) { for (int i = 0; i < sb_sport_count(); i++) if (!strcmp(sb_sport_name(i), name)) return i; fails++; return 0; }
@@ -44,7 +53,7 @@ static void starts() {
   // (0 and 1 are the buttons on the board, the rest what the sketch makes of a wireless one: press, double, long)
   for (int which : {saver("Mix"), saver("Screen off")}) for (int id = 0; id < 3; id++) for (int way = 0; way < 5; way++) {
     sb_set_saver(which); sb_show_saver(); run(1000); EQ(sb_saver_on(), 1); CHECK(picture() != game);
-    if (way == 0) tap(id); else if (way == 1) hold(id); else if (way == 2) sb_tap(id, T); else if (way == 3) { sb_tap(id, T); sb_tap(id, T); } else sb_hold(id, T);
+    if (way == 0) tap(id); else if (way == 1) hold(id); else if (way == 2) sb_tap(id, T); else if (way == 3) sb_presses(id, 2, T); else sb_hold(id, T);
     run(20);
     EQ(sb_saver_on(), 0); EQ(G(SB_G_PTS_L) + G(SB_G_PTS_R), 0); EQ(G(SB_G_MENU), 0); CHECK(picture() == game);
     run(600);                                          // from then on the buttons play again
@@ -131,7 +140,7 @@ static void doublePress() {
     start(sb_sport_name(i)); if (way) { tap(SB_LEFT); run(1700); tap(SB_RIGHT); run(1700); }
     if (G(SB_G_RUNNING)) { tap(SB_BAR); run(600); }                    // the chess clock runs from the first move on
     std::vector<uint8_t> game = saved();
-    if (way == 2) { sb_tap(SB_BAR, T); sb_tap(SB_BAR, T); }            // a double press of a wireless button
+    if (way == 2) sb_presses(SB_BAR, 2, T);            // a double press of a wireless button
     else if (way == 3) { cmd({'T', 1}); run(300); cmd({'T', 1}); }          // the bar in the app
     else twice();
     EQ(sb_saver_on(), 1); CHECK(saved() == game); back(); CHECK(saved() == game);
@@ -179,6 +188,9 @@ static void doublePress() {
   // a game that is over stays: the first press began a new one
   start("Table tennis"); for (int set = 0; set < 3; set++) { for (int i = 0; i < 11; i++) tap(SB_LEFT); run(5200); }
   EQ(G(SB_G_OVER), 1); twice(); back(); EQ(G(SB_G_OVER), 1); EQ(G(SB_G_SETS_L), 3); tap(SB_BAR); run(600); EQ(G(SB_G_OVER), 0); EQ(sb_saver_on(), 0);
+  // a point that still waits counts first
+  start("Table tennis"); press(SB_LEFT); cmd({'A'}); EQ(sb_saver_on(), 1); run(2000); back(); EQ(G(SB_G_PTS_L), 1);
+  start("Table tennis"); press(SB_LEFT); press(SB_BAR); run(100); press(SB_BAR); EQ(sb_saver_on(), 1); run(2000); back(); EQ(G(SB_G_PTS_L), 1);
   // over the name of the sport and over the coin
   start("Tennis"); sb_select(find("Tennis")); run(100); twice(); EQ(sb_saver_on(), 1);
   start("Tennis"); hold(SB_BAR); tap(SB_RIGHT); tap(SB_BAR); tap(SB_RIGHT); tap(SB_BAR); run(100); twice(); EQ(sb_saver_on(), 1);

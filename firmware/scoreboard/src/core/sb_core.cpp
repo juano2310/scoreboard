@@ -9,7 +9,7 @@ using namespace draw;
 
 namespace {
 
-const uint32_t DOUBLE_MS = 450;      // two presses of a button this close together, see onTap
+const uint32_t DOUBLE_MS = 350;      // a second press that begins this soon after the first makes it a double, see onTap
 const uint32_t HOLD_MS = 650;        // a press this long is a hold
 const uint32_t CHOOSE_MS = 1500;     // the value chooser commits after this long without a press
 const uint32_t SET_BREAK_MS = 5000;  // a finished set stays on screen this long
@@ -75,8 +75,9 @@ uint8_t wireless, wantsButton;          // see sb_set_wireless
 struct { uint8_t which, wait, units; } saverSet;
 bool saverOn;
 uint32_t idleMs, hushMs;             // since the last press; left of WAKE_MS
-struct {                             // everything as it was before the last press, see onTap
-  int8_t id; Game game; int8_t pend[2]; uint32_t pendT[2], breakUntil, ticked, pushes, at, changes;
+int8_t waitId; bool waitCounts; uint32_t waitAt;       // the side button that may be pressed a second time, see onTap
+struct {                             // everything as it was before the last press of the bar, see barTap
+  bool once; Game game; int8_t pend[2]; uint32_t pendT[2], ticked, pushes, at, changes;
 } before;
 bool online, hasTime, hasSky, night;
 uint32_t timeBase, timeAt, skyAt;    // the time was timeBase at timeAt
@@ -425,7 +426,15 @@ void pressed(int id) {
   }
 }
 
+// The press that waited for a second one stays a single one.
+void settle() {
+  int id = waitId;
+  waitId = -1;
+  if (id >= 0 && waitCounts) pressed(id);
+}
+
 void onHold(int id) {
+  settle();
   if (id == SB_BAR) {
     if (menu) { menu = 0; snd(SB_SND_TICK); return; }
     cardUntil = 0; tossing = 0; buildMenu(); mItem = 0; menu = 1; snd(SB_SND_TICK); return;
@@ -509,6 +518,14 @@ bool blinkOn() { return (nowMs / 400) & 1; }
 // what is drawn on the left (0) or right (1) belongs to this team
 int teamAt(int side) { return g.swap ? side ^ 1 : side; }
 const uint8_t *teamColor(int team) { return INK[SETS[g.colors][team]]; }
+// Darker from a press until the score changes, so that no press looks lost.
+const uint8_t *scoreColor(int team) {
+  static uint8_t dark[3];
+  const uint8_t *c = teamColor(team);
+  if (waitId < 0 || !waitCounts || teamOf(waitId) != team) return c;
+  for (int i = 0; i < 3; i++) dark[i] = (uint8_t)(c[i] * 2 / 5);
+  return dark;
+}
 
 void pips(int side, int n) {
   const uint8_t *c = teamColor(teamAt(side));
@@ -522,7 +539,7 @@ void drawRally() {
     int t = teamAt(side);
     bool hide = (g.over && g.winner == t && !blinkOn()) ||
                 (g.setBreak && g.pts[t] > g.pts[t ^ 1] && !blinkOn());
-    if (!hide) score(side, g.pts[t], teamColor(t));
+    if (!hide) score(side, g.pts[t], scoreColor(t));
     if (g.p[P_BESTOF] > 1) pips(side, g.sets[t]);
     if (S.serve != SV_NONE && !g.over && !g.setBreak && g.server == t) {
       serveDot(side);
@@ -537,7 +554,7 @@ void drawTennis() {
   static const uint8_t PT[4][2] = {{0, 0x3F}, {0x06, 0x6D}, {0x4F, 0x3F}, {0x66, 0x3F}};   // 0 15 30 40
   for (int side = 0; side < 2; side++) {
     int t = teamAt(side), o = t ^ 1;
-    const uint8_t *c = teamColor(t);
+    const uint8_t *c = scoreColor(t);
     pips(side, g.sets[t]);
     if (g.over) { if (g.winner != t || blinkOn()) score(side, g.sets[t], c); continue; }
     if (g.tiebreak) score(side, g.pts[t], c);
@@ -555,7 +572,7 @@ void drawTimed() {
   const Sport &S = sp();
   for (int side = 0; side < 2; side++) {
     int t = teamAt(side);
-    const uint8_t *c = teamColor(t);
+    const uint8_t *c = scoreColor(t);
     if (pend[t] >= 0) { int nv = nValues(); plus(side, pend[t] < nv ? S.values[pend[t]] : 0, BONE); continue; }
     if (g.over && g.winner == t && !blinkOn()) continue;
     score(side, g.pts[t], c);
@@ -594,7 +611,7 @@ void drawBase() {
   for (int side = 0; side < 2; side++) {
     int t = teamAt(side);
     if (g.over && g.winner == t && !blinkOn()) continue;
-    score(side, g.pts[t], teamColor(t));
+    score(side, g.pts[t], scoreColor(t));
   }
   if (g.over) { textC(32, 1, "FINAL", BONE, false); return; }
   char s[4]; num(s, g.inning, 1);
@@ -785,6 +802,7 @@ saver::World world() {
 
 void showSaver() {
   if (saverSet.which == saver::NONE) return;
+  settle();
   for (int s = 0; s < 2; s++) if (pend[s] >= 0) commitPending(s);     // or these two would end it in a moment
   if (g.setBreak) nextSet();
   menu = 0; cardUntil = 0; tossing = 0; saverOn = true;
@@ -811,30 +829,44 @@ void takePoint(int s) {
   snd(SB_SND_UNDO); touch();
 }
 
-// Two quick presses: a side button takes a point off, the bar starts the screen saver. The first press has
-// already done its work by then, as nothing should wait to see if a second one follows. So that is taken
-// back first: a clock that ran goes on and has lost no time.
-void pressedTwice(int id) {
+// Two quick presses of the bar start the screen saver. A clock has to stop at the first one, not after
+// waiting for a second. So the bar works at once, and here that is taken back: a clock that ran goes on and
+// has lost no time.
+void barTwice() {
   int undone = undoN - (int)(pushes - before.pushes);
   undoN = undone > 0 ? undone : 0;
-  copyGame(g, before.game); breakUntil = before.breakUntil;
+  copyGame(g, before.game);
   for (int s = 0; s < 2; s++) { pend[s] = before.pend[s]; pendT[s] = before.pendT[s]; }
   advance(lastMs - before.ticked);
-  touch();
-  if (id == SB_BAR) { snd(SB_SND_TICK); showSaver(); } else takePoint(teamOf(id));
+  snd(SB_SND_TICK); touch(); showSaver();
 }
 
-void onTap(int id) {
-  bool twice = before.id == id && nowMs - before.at <= DOUBLE_MS && changes == before.changes;
-  before.id = -1;
-  if (menu) { menuTap(id); return; }
-  if (id == SB_BAR ? saverSet.which == saver::NONE : !takesPoints()) { pressed(id); return; }
-  if (twice) { pressedTwice(id); return; }
-  copyGame(before.game, g); before.breakUntil = breakUntil;
+bool doubles(int id) { return id == SB_BAR ? saverSet.which != saver::NONE : takesPoints(); }
+
+void barTap(uint32_t since) {
+  bool twice = before.once && since - before.at <= DOUBLE_MS && changes == before.changes;
+  before.once = false;
+  if (!doubles(SB_BAR)) { pressed(SB_BAR); return; }
+  if (twice) { barTwice(); return; }
+  copyGame(before.game, g);
   for (int s = 0; s < 2; s++) { before.pend[s] = pend[s]; before.pendT[s] = pendT[s]; }
   before.ticked = lastMs; before.pushes = pushes; before.at = nowMs;
-  pressed(id);
-  before.id = (int8_t)id; before.changes = changes;
+  pressed(SB_BAR);
+  before.once = true; before.changes = changes;
+}
+
+// A press that began at since. Two quick ones of a side button take a point off, so the first one waits:
+// a score that went up and then down by two would look like a mistake.
+void onTap(int id, uint32_t since) {
+  if (menu) { before.once = false; menuTap(id); return; }
+  if (id == SB_BAR) { settle(); barTap(since); return; }
+  before.once = false;
+  if (!doubles(id) || cardUntil || tossing) { pressed(id); return; }
+  if (waitId == id && since - waitAt <= DOUBLE_MS) { waitId = -1; takePoint(teamOf(id)); return; }
+  settle();
+  waitCounts = !g.over && !g.setBreak;                 // otherwise it is no score, and need not wait
+  if (!waitCounts) pressed(id);
+  waitId = (int8_t)id; waitAt = nowMs;
 }
 
 void idle(uint32_t dt) {
@@ -884,7 +916,7 @@ void sb_init(void) {
   for (unsigned i = 0; i < sizeof(Game); i++) b[i] = 0;
   g.ver = GAME_VER; g.bright = 2;
   undoN = 0; sndN = 0; menu = 0; noteKind = 0; wantsButton = 0; nowMs = lastMs = 0; changes = 0; cardUntil = 0;
-  saverSet = {saver::MIX, 1, 0}; saverOn = false; idleMs = hushMs = 0; before.id = -1; online = hasTime = hasSky = false;
+  saverSet = {saver::MIX, 1, 0}; saverOn = false; idleMs = hushMs = 0; waitId = -1; before.once = false; online = hasTime = hasSky = false;
   for (int i = 0; i < 3; i++) { btn[i].down = 0; btn[i].fired = 0; btn[i].t0 = 0; }
   applyOptions(); resetGame(); render();
 }
@@ -894,7 +926,7 @@ void sb_button(int id, int down, uint32_t now) {
   nowMs = now; stir(now);
   Btn &b = btn[id];
   if (down && !b.down) { b.down = 1; b.t0 = now; b.fired = (uint8_t)wakes(); }
-  else if (!down && b.down) { b.down = 0; if (!b.fired) onTap(id); }
+  else if (!down && b.down) { b.down = 0; if (!b.fired) onTap(id, b.t0); }
 }
 
 void sb_tick(uint32_t now) {
@@ -903,6 +935,7 @@ void sb_tick(uint32_t now) {
   lastMs = now; nowMs = now;
   for (int i = 0; i < 3; i++)
     if (btn[i].down && !btn[i].fired && now - btn[i].t0 >= HOLD_MS) { btn[i].fired = 1; onHold(i); }
+  if (waitId >= 0 && !btn[waitId].down && now - waitAt > DOUBLE_MS) settle();
   uint32_t was = changes;
   advance(dt);
   if (before.changes == was) before.changes = changes;       // what time does is no reason to forget the first press
@@ -923,8 +956,8 @@ const char *sb_sport_name(int i) { return i >= 0 && i < SPORT_COUNT ? SPORTS[i].
 const char *sb_sport_group(int i) { return i >= 0 && i < SPORT_COUNT ? SPORTS[i].group : ""; }
 const char *sb_sport_note(int i) { return i >= 0 && i < SPORT_COUNT ? SPORTS[i].note : ""; }
 int sb_sport(void) { return g.sport; }
-void sb_select(int i) { selectSport(i); menu = 0; }
-void sb_new_game(void) { newGame(); }
+void sb_select(int i) { settle(); selectSport(i); menu = 0; }
+void sb_new_game(void) { settle(); newGame(); }
 int sb_brightness(void) { return g.bright; }
 uint32_t sb_changes(void) { return changes; }
 
@@ -942,7 +975,7 @@ int sb_load(const uint8_t *buf, int n) {
   g.running = 0;                                       // a clock never restarts on its own
   if (g.colors >= SET_COUNT) g.colors = 0;             // saved by a firmware that had more
   g.bright &= 3;
-  undoN = 0; pend[0] = pend[1] = -1; menu = 0; cardUntil = 0; tossing = 0; before.id = -1;
+  undoN = 0; pend[0] = pend[1] = -1; menu = 0; cardUntil = 0; tossing = 0; waitId = -1; before.once = false;
   breakUntil = 0;                                      // a set break ends at the next tick
   return 1;
 }
@@ -976,7 +1009,15 @@ int sb_get(int what) {
   return 0;
 }
 
-void sb_tap(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; stir(now); if (!wakes()) onTap(id); } }
+void sb_tap(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; stir(now); if (!wakes()) onTap(id, now); } }
+void sb_presses(int id, int n, uint32_t now) {
+  if (id < 0 || id > 2) return;
+  nowMs = now; stir(now);
+  if (wakes()) return;
+  settle(); before.once = false;
+  if (n > 1 && !menu && doubles(id)) { if (id == SB_BAR) showSaver(); else takePoint(teamOf(id)); return; }
+  for (int i = 0; i < n; i++) if (menu) menuTap(id); else pressed(id);
+}
 void sb_hold(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; stir(now); if (!wakes()) onHold(id); } }
 
 const char *sb_button_label(int id) {
@@ -1009,6 +1050,7 @@ const char *sb_button_label(int id) {
 
 int sb_can_next_period(void) { return sp().kind == K_TIMED && !g.over; }
 int sb_next_period(void) {
+  settle();
   if (!sb_can_next_period()) return 0;
   nextPeriod(); menu = 0; return 1;
 }
@@ -1027,7 +1069,7 @@ int sb_opt_choices(int k) { return optAt(k) ? optAt(k)->n : 0; }
 int sb_opt_value(int k, int i) { return optAt(k) && i >= 0 && i < optAt(k)->n ? optAt(k)->v[i] : 0; }
 int sb_opt_is_switch(int k) { return optAt(k) && optAt(k)->param == P_GOLDEN; }
 int sb_opt(int k) { return optAt(k) ? g.opt[k] : 0; }
-void sb_set_opt(int k, int i) { if (optAt(k)) setOption(k, i); }
+void sb_set_opt(int k, int i) { settle(); if (optAt(k)) setOption(k, i); }
 void sb_set_brightness(int i) { if (i >= 0 && i < 4) { g.bright = (uint8_t)i; changes++; } }
 
 int sb_saver_count(void) { return saver::COUNT; }
@@ -1067,7 +1109,7 @@ uint32_t sb_ink(int i) {
   if (i < 0 || i >= INK_COUNT) return 0;
   return (uint32_t)INK[i][0] << 16 | (uint32_t)INK[i][1] << 8 | INK[i][2];
 }
-void sb_swap_sides(void) { if (sp().kind != K_TIMER) { g.swap ^= 1; touch(); } }
+void sb_swap_sides(void) { settle(); if (sp().kind != K_TIMER) { g.swap ^= 1; touch(); } }
 
 void sb_note(int what, int value) {
   noteKind = what;

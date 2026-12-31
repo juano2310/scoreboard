@@ -35,8 +35,9 @@ from the socket to the driver board (20 cm should cover it).
 | Left, right | Scores for that side | Takes a point off that side | Takes the last score back, whoever scored (16 steps) |
 | Bar | Starts and stops the clock. In baseball, an out | Starts the [screen saver](#the-screen-saver) | Opens the menu |
 
-Two quick presses are less than half a second apart. What the first one did is taken back, so a clock that ran
-runs on. For two real points, or two outs, leave a little more time between the presses.
+A point counts a third of a second after the press, in case a second press follows. Until then the score of that
+side is darker. The bar does not wait: if a second press follows, what the first one did is taken back, so a clock
+that ran runs on. For two real points, or two outs, leave a little more time between the presses.
 
 In the menu the side buttons move, the bar chooses, and holding the bar leaves. The menu has: next
 half or quarter, game, sport, the sport's own options (points, best of, minutes), swap sides, colours

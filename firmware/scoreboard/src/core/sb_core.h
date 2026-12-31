@@ -44,6 +44,7 @@ int sb_get(int what);
 // ---- for a remote control: the same actions as the buttons, with the length of the press left out
 void sb_tap(int id, uint32_t now_ms);
 void sb_hold(int id, uint32_t now_ms);
+void sb_presses(int id, int n, uint32_t now_ms);      // from a button that counts by itself: 1, or 2 quick ones
 const char *sb_button_label(int id);                  // what a short press does right now, "" for nothing
 int sb_next_period(void);                             // 1 if there was a period to end
 int sb_can_next_period(void);

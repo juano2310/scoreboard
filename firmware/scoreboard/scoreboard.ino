@@ -86,7 +86,7 @@ void pollButtons(uint32_t now) {
   stable = b;
 }
 
-// A wireless button does what the button it stands for does. Its double press is two quick ones.
+// A wireless button does what the button it stands for does.
 void pollWireless(uint32_t now) {
   wireless::poll(now);
   sb_set_wireless(wireless::found());
@@ -95,7 +95,7 @@ void pollWireless(uint32_t now) {
   while (wireless::next(role, press)) {
     if (role > SB_RIGHT) continue;
     if (press == ZBL_LONG) sb_hold(role, now);
-    else for (int i = press == ZBL_DOUBLE ? 2 : 1; i > 0; i--) sb_tap(role, now);
+    else sb_presses(role, press == ZBL_DOUBLE ? 2 : 1, now);
   }
 }
 
