@@ -15,7 +15,7 @@ By [Risso Design](https://rissodesign.com/).
 | Part | State |
 |---|---|
 | Rules core, 35 sports | Written. 205 rule checks pass on a PC |
-| Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7) and is released by GitHub Actions. **Not yet run on the board** |
+| Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7) and is released by GitHub Actions. Runs on the driver board and lights the LED panel (December 2026). **The buttons are not yet tested** |
 | Web site | Built. A 3D scoreboard made from the CAD parts, its display lit by the rules core running as WebAssembly |
 | Case | Modelled and checked for collisions in CAD, both ways up. A first body was printed in December 2026: its square side ribs sagged, so the ribs now have 45 degree sides. **The new body is not yet printed** |
 | Button board | Laid out, DRC clean. First boards ordered in December 2026, black mask. **Not yet tested** |
@@ -76,8 +76,8 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 
 | Qty | Part | Notes |
 |---|---|---|
-| 1 | Waveshare RGB-Matrix-P4-64x32 | 256 x 128 mm LED panel, 4 mm pitch |
-| 1 | Waveshare ESP32-S3-RGB-Matrix | Driver board, plugs onto the panel's input connector |
+| 1 | Waveshare RGB-Matrix-P4-64x32 | 256 x 128 mm LED panel, 4 mm pitch. Keep the 4-pin power cable from its box |
+| 1 | Waveshare ESP32-S3-RGB-Matrix | Driver board, plugs onto the panel's input connector. Keep the two short M3 screws from its box, for the power cable |
 | 1 | Button board | `hardware/button_board/fab/gerbers_scoreboard_buttons.zip`, 2 layers, **1.0 mm thick** |
 | 4 | Tactile switch, 12 x 12 x 7.3 mm | Soldered to the button board |
 | 1 | JST-SH 4-pin cable, 1.0 mm pitch, 200 mm | Pin 1 to pin 1, as Qwiic and STEMMA QT cables are |
@@ -139,13 +139,22 @@ slides through.
    switches in from above and solder their legs from inside.
 3. Drop in the two round buttons and the bar. Fix each guide pin from inside with a washer and an
    M3 x 6 screw.
-4. Put the driver board on the panel's input connector and slide the panel in from behind. Plug the
-   4-pin cable into the driver board's GPIO connector.
-5. Push the USB-C socket into the tunnel in the back plate from inside, long side upright, and
-   tighten the M3 x 6 screw in the side of the holder. Plug the ribbon into the driver board.
-6. Close the back with eight M3 x 10 screws, groove down or groove up.
-7. Push the four feet into the holes in the base from underneath until the heads sit flat. Their barbs
+4. Take the four magnetic feet off the panel's corners, then put the driver board on the panel's
+   input connector.
+5. **Connect the panel's power cable, with USB unplugged.** Push the plug into the VCC / GND socket in
+   the middle of the panel's back. Screw the red wires to the driver board's **5V** post and the black
+   wires to its **GND** post. Check that 5V goes to VCC and GND to GND: the wrong way round can
+   destroy the panel.
+6. Slide the panel in from behind. Plug the 4-pin button cable into the driver board's GPIO connector.
+7. Push the USB-C socket into the tunnel in the back plate from inside, long side upright, and
+   tighten the M3 x 6 screw in the side of the holder. Plug the ribbon into the driver board. Either
+   USB-C port powers it, the one marked USB also takes new firmware.
+8. Close the back with eight M3 x 10 screws, groove down or groove up.
+9. Push the four feet into the holes in the base from underneath until the heads sit flat. Their barbs
    catch behind the 3 mm base.
+
+**Wrong or dim colours?** The power cable of step 5 is missing or loose. Without it the panel still
+glows, on the little power that reaches it through the data pins.
 
 ## Firmware
 
