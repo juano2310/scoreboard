@@ -18,7 +18,10 @@ static int fails = 0, checks = 0;
 static const uint32_t MIN = 60000;
 static void run(uint32_t ms) { for (uint32_t t = 0; t < ms; t += 20) { T += 20; sb_tick(T); } }
 static void rest(uint32_t ms) { for (uint32_t t = 0; t < ms; t += 500) { T += 500; sb_tick(T); } }        // the same for long times, in larger steps
-static void tap(int id) { sb_button(id, 1, T); T += 60; sb_tick(T); sb_button(id, 0, T); sb_tick(T); }
+// Two quick presses of a button are something else (see doublePress), so for tap the same one again waits.
+static int lastId = -1; static uint32_t lastT;
+static void press(int id) { sb_button(id, 1, T); T += 60; sb_tick(T); sb_button(id, 0, T); sb_tick(T); lastId = id; lastT = T; }
+static void tap(int id) { if (id == lastId && T - lastT < 500) run(500 - (T - lastT)); press(id); }
 static void hold(int id) { sb_button(id, 1, T); run(800); sb_button(id, 0, T); sb_tick(T); }
 static int G(int w) { return sb_get(w); }
 static int find(const char *name) { for (int i = 0; i < sb_sport_count(); i++) if (!strcmp(sb_sport_name(i), name)) return i; fails++; return 0; }
@@ -115,6 +118,87 @@ static void settings() {
     tap(SB_BAR);
   }
   EQ(sb_saver(), 0); EQ(names.size(), sb_saver_count());
+}
+
+// Two quick presses of the bar start it, and the game is as if the bar had never been pressed.
+static std::vector<uint8_t> saved() { std::vector<uint8_t> b(256); b.resize((size_t)sb_save(b.data(), 256)); return b; }
+static void quiet() { while (sb_sound()) {} }
+static void twice() { run(500); press(SB_BAR); run(200); press(SB_BAR); }
+static void back() { run(1000); EQ(sb_saver_on(), 1); tap(SB_LEFT); EQ(sb_saver_on(), 0); run(600); }
+static void doublePress() {
+  // in every sport: before the first point, with a score, and when it is over
+  for (int i = 0; i < sb_sport_count(); i++) for (int way = 0; way < 4; way++) {
+    start(sb_sport_name(i)); if (way) { tap(SB_LEFT); run(1700); tap(SB_RIGHT); run(1700); }
+    if (G(SB_G_RUNNING)) { tap(SB_BAR); run(600); }                    // the chess clock runs from the first move on
+    std::vector<uint8_t> game = saved();
+    if (way == 2) { sb_tap(SB_BAR, T); sb_tap(SB_BAR, T); }            // a double press of a wireless button
+    else if (way == 3) { cmd({'T', 1}); run(300); cmd({'T', 1}); }          // the bar in the app
+    else twice();
+    EQ(sb_saver_on(), 1); CHECK(saved() == game); back(); CHECK(saved() == game);
+    hold(SB_LEFT); if (way == 0) CHECK(saved() == game);               // and there is nothing to take back
+  }
+  // half a second apart they are two presses, and so are the presses of two buttons
+  start("Baseball"); tap(SB_BAR); run(600); tap(SB_BAR); EQ(G(SB_G_OUTS), 2); EQ(sb_saver_on(), 0);
+  start("Baseball"); press(SB_BAR); press(SB_LEFT); press(SB_BAR); EQ(G(SB_G_OUTS), 2); EQ(G(SB_G_PTS_L), 1); EQ(sb_saver_on(), 0);
+  start("Table tennis"); press(SB_LEFT); press(SB_LEFT); press(SB_RIGHT); press(SB_RIGHT); EQ(sb_saver_on(), 0);
+
+  // outs come back as they were, and so does the list of things to undo, even when it is full
+  start("Baseball"); tap(SB_LEFT); tap(SB_BAR); run(600); tap(SB_BAR); run(600); EQ(G(SB_G_OUTS), 2);
+  twice(); back(); EQ(G(SB_G_OUTS), 2); EQ(G(SB_G_HALF), 0); hold(SB_LEFT); EQ(G(SB_G_OUTS), 1); hold(SB_LEFT); EQ(G(SB_G_OUTS), 0); EQ(G(SB_G_PTS_L), 1); hold(SB_LEFT); EQ(G(SB_G_PTS_L), 0);
+  start("Baseball"); for (int i = 0; i < 20; i++) tap(SB_LEFT);
+  twice(); back(); EQ(G(SB_G_PTS_L), 20); EQ(G(SB_G_OUTS), 0); hold(SB_LEFT); EQ(G(SB_G_PTS_L), 19); EQ(G(SB_G_OUTS), 0);
+
+  // a clock that ran goes on and loses nothing, one that stood stays where it was
+  for (const char *name : {"Soccer", "Basketball", "Chess clock", "Countdown"}) for (int runs = 0; runs < 2; runs++) {
+    std::vector<uint8_t> end[2];
+    for (int way = 0; way < 2; way++) {
+      start(name); T = (T / 60000 + 1) * 60000; sb_tick(T);
+      tap(strcmp(name, "Chess clock") ? SB_BAR : SB_LEFT); run(3000); if (!runs) { tap(SB_BAR); run(600); }
+      EQ(G(SB_G_RUNNING), runs);
+      run(500); if (way) { press(SB_BAR); run(200); press(SB_BAR); } else { T += 60; sb_tick(T); run(200); T += 60; sb_tick(T); }
+      EQ(sb_saver_on(), way); EQ(G(SB_G_RUNNING), runs); run(5000); end[way] = saved();
+    }
+    CHECK(end[0] == end[1]);
+  }
+  // the time runs out between the two presses
+  start("Countdown"); tap(SB_BAR); while (G(SB_G_CLOCK_S) > 1) rest(500); while (G(SB_G_RUNNING) && G(SB_G_CLOCK_S)) run(20);
+  EQ(G(SB_G_CLOCK_S), 0); run(600); twice(); EQ(sb_saver_on(), 1); EQ(G(SB_G_CLOCK_S), 0); back(); EQ(G(SB_G_CLOCK_S), 0);
+
+  // a score that is still being chosen counts, whether its time comes before or after the second press
+  for (int wait = 0; wait <= 1600; wait += 40) {
+    start("Basketball"); tap(SB_LEFT); run((uint32_t)wait); press(SB_BAR); run(200); press(SB_BAR); EQ(sb_saver_on(), 1); int points = G(SB_G_PTS_L); CHECK(points > 0);
+    run(3000); back(); EQ(G(SB_G_PTS_L), points); hold(SB_LEFT); EQ(G(SB_G_PTS_L), 0);
+  }
+  // between two sets it does not end when the next set begins
+  for (int wait = 0; wait < 5200; wait += 400) {
+    start("Table tennis"); for (int i = 0; i < 11; i++) tap(SB_LEFT);
+    EQ(G(SB_G_SET_BREAK), 1); run((uint32_t)wait); press(SB_BAR); run(200); press(SB_BAR); EQ(sb_saver_on(), 1); run(6000); back(); EQ(G(SB_G_SETS_L), 1); EQ(G(SB_G_PTS_L), 0); EQ(G(SB_G_SET_BREAK), 0);
+  }
+  start("Table tennis"); for (int i = 0; i < 11; i++) tap(SB_LEFT);
+  cmd({'A'}); run(6000); EQ(sb_saver_on(), 1);                         // nor when the app started it
+  // a game that is over stays: the first press began a new one
+  start("Table tennis"); for (int set = 0; set < 3; set++) { for (int i = 0; i < 11; i++) tap(SB_LEFT); run(5200); }
+  EQ(G(SB_G_OVER), 1); twice(); back(); EQ(G(SB_G_OVER), 1); EQ(G(SB_G_SETS_L), 3); tap(SB_BAR); run(600); EQ(G(SB_G_OVER), 0); EQ(sb_saver_on(), 0);
+  // over the name of the sport and over the coin
+  start("Tennis"); sb_select(find("Tennis")); run(100); twice(); EQ(sb_saver_on(), 1);
+  start("Tennis"); hold(SB_BAR); tap(SB_RIGHT); tap(SB_BAR); tap(SB_RIGHT); tap(SB_BAR); run(100); twice(); EQ(sb_saver_on(), 1);
+
+  // the menu needs quick presses of the bar for itself, and the one that leaves it does not count
+  start("Table tennis"); hold(SB_BAR); for (int i = 0; i < 5; i++) tap(SB_RIGHT);
+  int colors = sb_colors(); for (int i = 0; i < 4; i++) press(SB_BAR);
+  EQ(sb_saver_on(), 0); EQ(G(SB_G_MENU), 1); CHECK(sb_colors() != colors);
+  start("Baseball"); hold(SB_BAR); tap(SB_LEFT); press(SB_BAR); EQ(G(SB_G_MENU), 0); press(SB_BAR); EQ(sb_saver_on(), 0); EQ(G(SB_G_OUTS), 1);
+  // a press and then a hold is the menu
+  start("Table tennis"); press(SB_BAR); hold(SB_BAR); EQ(sb_saver_on(), 0); EQ(G(SB_G_MENU), 1);
+  // what the app does in between is not taken back
+  start("Baseball"); press(SB_BAR); cmd({'C', 5}); press(SB_BAR); EQ(sb_saver_on(), 0); EQ(sb_colors(), 5); EQ(G(SB_G_OUTS), 2);
+  start("Baseball"); press(SB_BAR); cmd({'S', (uint8_t)find("Soccer")}); press(SB_BAR); EQ(sb_saver_on(), 0); EQ(sb_sport(), find("Soccer"));
+
+  // NONE leaves two presses two presses, SCREEN OFF makes it dark at once, two more end nothing but the saver
+  start("Baseball"); sb_set_saver(saver("None")); twice(); EQ(sb_saver_on(), 0); EQ(G(SB_G_OUTS), 2);
+  start("Soccer"); sb_set_saver(saver("Screen off")); std::vector<uint8_t> game = picture(); quiet(); twice();
+  CHECK(picture() == std::vector<uint8_t>(SB_W * SB_H * 3, 0)); int ticks = 0; while (sb_sound()) ticks++; EQ(ticks, 2);   // one for each press
+  press(SB_BAR); run(200); press(SB_BAR); EQ(sb_saver_on(), 0); CHECK(picture() == game); EQ(G(SB_G_RUNNING), 0);
 }
 
 // A coin toss from GAME in the menu is over once the screen saver starts.
@@ -257,7 +341,7 @@ static void samples(const std::string &d) {
 int main(int argc, char **argv) {
   if (argc > 2 && !strcmp(argv[1], "--app")) { samples(argv[2]); return 0; }
   if (argc > 1) { pictures(argv[1]); return 0; }
-  starts(); settings(); besideGames(); dark(); draws(); facts(); reads(); words();
+  starts(); settings(); doublePress(); besideGames(); dark(); draws(); facts(); reads(); words();
   printf("savers: %d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

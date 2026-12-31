@@ -14,7 +14,10 @@ static int fails = 0, checks = 0;
 #define EQ(a, b) do { checks++; int _a = (a), _b = (b); if (_a != _b) { fails++; printf("FAIL %s:%d  %s = %d, expected %d\n", __FILE__, __LINE__, #a, _a, _b); } } while (0)
 
 static void run(uint32_t ms) { for (uint32_t t = 0; t < ms; t += 20) { T += 20; sb_tick(T); } }
-static void tap(int id) { sb_button(id, 1, T); T += 60; sb_tick(T); sb_button(id, 0, T); sb_tick(T); }
+// Two quick presses of a button are something else (see twoPresses), so for tap the same one again waits.
+static int lastId = -1; static uint32_t lastT;
+static void press(int id) { sb_button(id, 1, T); T += 60; sb_tick(T); sb_button(id, 0, T); sb_tick(T); lastId = id; lastT = T; }
+static void tap(int id) { if (id == lastId && T - lastT < 500) run(500 - (T - lastT)); press(id); }
 static void hold(int id) { sb_button(id, 1, T); run(800); sb_button(id, 0, T); sb_tick(T); }
 static void taps(int id, int n) { for (int i = 0; i < n; i++) tap(id); }
 static int G(int w) { return sb_get(w); }
@@ -348,7 +351,7 @@ static void packing() {
 static void remote() {
   start("Table tennis");
   EQ(sb_in_play(), 0);
-  cmd({'T', 0}); EQ(sb_in_play(), 1); cmd({'T', 0}); cmd({'T', 2}); EQ(G(SB_G_PTS_L), 2); EQ(G(SB_G_PTS_R), 1);
+  cmd({'T', 0}); EQ(sb_in_play(), 1); run(500); cmd({'T', 0}); cmd({'T', 2}); EQ(G(SB_G_PTS_L), 2); EQ(G(SB_G_PTS_R), 1);
   cmd({'H', 2}); EQ(G(SB_G_PTS_R), 0); EQ(G(SB_G_PTS_L), 2);        // a hold takes the last one back
   cmd({'O', 1, 1}); CHECK(has(status(), "{\"n\":\"POINTS\",\"i\":1,\"on\":0,\"v\":[11,21]}"));
   EQ(G(SB_G_PTS_L), 2);                                   // an option does not end the game
@@ -384,6 +387,72 @@ static void remote() {
   sb_note(SB_NOTE_UPDATE, 250); sb_tick(T); CHECK(samePicture(pack()));
   sb_note(SB_NOTE_JOIN, 9); sb_tick(T); CHECK(samePicture(pack())); sb_note(SB_NOTE_ADDED, 2); sb_tick(T); CHECK(samePicture(pack()));
   sb_note(SB_NOTE_NONE, 0); sb_tick(T); CHECK(pack() == game);
+}
+
+// Two quick presses of a side button take a point off that side. What two presses of the bar do is in test_saver.cpp.
+static std::vector<uint8_t> saved() { std::vector<uint8_t> b(256); b.resize((size_t)sb_save(b.data(), 256)); return b; }
+static void twice(int id) { run(500); press(id); run(200); press(id); run(500); }
+static bool chooses(const char *n) { for (const char *c : {"Basketball", "3x3 basketball", "Rugby", "American football"}) if (!strcmp(n, c)) return true; return false; }
+static void twoPresses() {
+  start("Table tennis"); taps(SB_LEFT, 3); tap(SB_RIGHT);
+  twice(SB_RIGHT); EQ(G(SB_G_PTS_R), 0); EQ(G(SB_G_PTS_L), 3); EQ(G(SB_G_SERVER), 1);
+  twice(SB_LEFT); EQ(G(SB_G_PTS_L), 2); twice(SB_LEFT); EQ(G(SB_G_PTS_L), 1); EQ(G(SB_G_SERVER), 0); twice(SB_LEFT); twice(SB_LEFT); EQ(G(SB_G_PTS_L), 0); EQ(G(SB_G_PTS_R), 0);
+  // a mistake seen late: the other side has scored since. The serve follows, and holding brings the point back
+  start("Table tennis"); taps(SB_LEFT, 3); tap(SB_RIGHT); EQ(G(SB_G_SERVER), 0);
+  twice(SB_LEFT); EQ(G(SB_G_PTS_L), 2); EQ(G(SB_G_PTS_R), 1); EQ(G(SB_G_SERVER), 1); hold(SB_LEFT); EQ(G(SB_G_PTS_L), 3); EQ(G(SB_G_PTS_R), 1); EQ(G(SB_G_SERVER), 0);
+  // four quick presses are two points less, a third one is a point again
+  start("Table tennis"); taps(SB_LEFT, 5); run(500); for (int i = 0; i < 4; i++) press(SB_LEFT); EQ(G(SB_G_PTS_L), 3); run(500); for (int i = 0; i < 3; i++) press(SB_LEFT); EQ(G(SB_G_PTS_L), 3);
+  // half a second apart, or one on each side, they are two points
+  start("Table tennis"); press(SB_LEFT); run(420); press(SB_LEFT); EQ(G(SB_G_PTS_L), 2); press(SB_RIGHT); press(SB_LEFT); press(SB_RIGHT); EQ(G(SB_G_PTS_L), 3); EQ(G(SB_G_PTS_R), 2);
+  // the point that won the set, before and after the next one has begun, and the one that won the game
+  for (int wait = 0; wait <= 6000; wait += 500) {
+    start("Table tennis"); taps(SB_RIGHT, 4); taps(SB_LEFT, 11); EQ(G(SB_G_SETS_L), 1); run((uint32_t)wait);
+    twice(SB_LEFT); EQ(G(SB_G_SETS_L), 0); EQ(G(SB_G_PTS_L), 10); EQ(G(SB_G_PTS_R), 4); EQ(G(SB_G_SET_BREAK), 0); tap(SB_LEFT); EQ(G(SB_G_SETS_L), 1);
+  }
+  start("Table tennis"); for (int i = 0; i < 3; i++) { taps(SB_LEFT, 11); if (i < 2) endBreak(); }
+  EQ(G(SB_G_OVER), 1); twice(SB_RIGHT); EQ(G(SB_G_OVER), 1); twice(SB_LEFT); EQ(G(SB_G_OVER), 0); EQ(G(SB_G_PTS_L), 10); EQ(G(SB_G_SETS_L), 2);
+  // it never brings an old game back, as holding does, and at nothing it leaves nothing
+  start("Table tennis"); taps(SB_LEFT, 4); cmd({'G'}); twice(SB_LEFT); EQ(G(SB_G_PTS_L), 0); EQ(sb_in_play(), 0); hold(SB_LEFT); EQ(G(SB_G_PTS_L), 4);
+  // tennis: the point, the game it won, and the serve of a tiebreak
+  start("Tennis"); taps(SB_LEFT, 3); twice(SB_LEFT); EQ(G(SB_G_PTS_L), 2); taps(SB_LEFT, 2); EQ(G(SB_G_GAMES_L), 1); twice(SB_LEFT); EQ(G(SB_G_GAMES_L), 0); EQ(G(SB_G_PTS_L), 3); EQ(G(SB_G_SERVER), 0);
+  start("Tennis"); for (int i = 0; i < 6; i++) { taps(SB_LEFT, 4); taps(SB_RIGHT, 4); }
+  EQ(G(SB_G_TIEBREAK), 1); int first = G(SB_G_SERVER); tap(SB_LEFT); EQ(G(SB_G_SERVER), first ^ 1); taps(SB_RIGHT, 2); EQ(G(SB_G_SERVER), first);
+  twice(SB_LEFT); EQ(G(SB_G_PTS_L), 0); EQ(G(SB_G_PTS_R), 2); EQ(G(SB_G_SERVER), first ^ 1);
+  // side-out: a rally the receiver won moved only the serve, and that goes back
+  start("Racquetball"); tap(SB_RIGHT); EQ(G(SB_G_SERVER), 1); twice(SB_RIGHT); EQ(G(SB_G_SERVER), 0); EQ(G(SB_G_PTS_R), 0);
+  // the clock goes on, a goal goes, and a goal from before the break of the halves goes too
+  start("Soccer"); tap(SB_BAR); run(10000); tap(SB_LEFT); int was = G(SB_G_CLOCK_S); twice(SB_LEFT);
+  EQ(G(SB_G_PTS_L), 0); EQ(G(SB_G_RUNNING), 1); CHECK(G(SB_G_CLOCK_S) >= was + 1 && G(SB_G_CLOCK_S) <= was + 2);
+  tap(SB_LEFT); cmd({'N'}); EQ(G(SB_G_PERIOD), 1); twice(SB_LEFT); EQ(G(SB_G_PTS_L), 0); EQ(G(SB_G_PERIOD), 1);
+  // a run, but not the outs since
+  start("Baseball"); taps(SB_LEFT, 2); tap(SB_BAR); twice(SB_LEFT); EQ(G(SB_G_PTS_L), 1); EQ(G(SB_G_OUTS), 1);
+  // the sides are swapped: the point goes off the team the button belongs to
+  start("Table tennis"); tap(SB_LEFT); tap(SB_RIGHT); sb_swap_sides(); twice(SB_LEFT); EQ(G(SB_G_PTS_R), 0); EQ(G(SB_G_PTS_L), 1);
+  // where presses choose what a score is worth they still do, and so do the minutes and the chess clock
+  start("Basketball"); press(SB_LEFT); press(SB_LEFT); run(1600); EQ(G(SB_G_PTS_L), 3);
+  start("Countdown"); was = G(SB_G_CLOCK_S); press(SB_RIGHT); press(SB_RIGHT); EQ(G(SB_G_CLOCK_S), was + 120); press(SB_LEFT); press(SB_LEFT); EQ(G(SB_G_CLOCK_S), was);
+  start("Chess clock"); press(SB_LEFT); press(SB_LEFT); EQ(G(SB_G_TURN), 1); EQ(G(SB_G_RUNNING), 1);
+  // a wireless button and the one in the app, and the menu, which wants quick presses for itself
+  start("Table tennis"); taps(SB_LEFT, 2); run(500); sb_tap(SB_LEFT, T); sb_tap(SB_LEFT, T); EQ(G(SB_G_PTS_L), 1); run(500); cmd({'T', 0}); run(200); cmd({'T', 0}); EQ(G(SB_G_PTS_L), 0);
+  start("Table tennis"); tap(SB_LEFT); hold(SB_BAR); for (int i = 0; i < 4; i++) press(SB_RIGHT); press(SB_BAR); EQ(G(SB_G_SWAP), 1); EQ(G(SB_G_PTS_L), 1);
+
+  // In every sport, after any game: two quick presses on the side that scored last are the same as holding.
+  // On the other side they take exactly one point, if there is one, and leave the other score alone.
+  uint32_t seed = 7; int same = 0, less = 0;
+  for (int i = 0; i < sb_sport_count(); i++) for (int n = 1; n < 40; n += 3) {
+    std::vector<uint8_t> end[3]; int l = 0, r = 0, last = 0; const uint32_t from = seed;
+    if (chooses(sb_sport_name(i)) || i == find("Chess clock") || i == find("Countdown")) continue;
+    for (int way = 0; way < 3; way++) {
+      start(sb_sport_name(i)); seed = from;
+      for (int k = 0; k < n; k++) { seed = seed * 1103515245 + 12345; int side = (seed >> 16) % 5 < 3 ? SB_LEFT : SB_RIGHT; if (G(SB_G_OVER)) break; if (G(SB_G_SET_BREAK)) endBreak(); tap(side); last = side; }
+      l = G(SB_G_PTS_L); r = G(SB_G_PTS_R); bool done = G(SB_G_OVER) || G(SB_G_SET_BREAK);
+      run(500); if (way == 0) hold(SB_LEFT); else twice(way == 1 ? last : last == SB_LEFT ? SB_RIGHT : SB_LEFT);
+      end[way] = saved();
+      if (way == 2 && !done) { int &o = last == SB_LEFT ? r : l; if (o) { o--; less++; } EQ(G(SB_G_PTS_L), l); EQ(G(SB_G_PTS_R), r); }
+    }
+    CHECK(end[0] == end[1]); same++;
+  }
+  CHECK(same > 300); CHECK(less > 100);
 }
 
 // ---------------------------------------------------------------- pictures
@@ -455,7 +524,7 @@ int main(int argc, char **argv) {
   if (argc > 2 && !strcmp(argv[1], "--app")) { samples(argv[2]); return 0; }
   if (argc > 1) { pictures(argv[1]); return 0; }
   tableTennis(); undoAndSwap(); badminton(); volleyball(); pickleball(); tennis(); soccer(); basketball();
-  chess(); baseball(); menuAndSave(); gameChoices(); coinToss(); everySportDraws(); menuPictures(); packing(); remote();
+  chess(); baseball(); menuAndSave(); gameChoices(); coinToss(); everySportDraws(); menuPictures(); packing(); remote(); twoPresses();
   printf("%d sports, %d checks, %d failed\n", sb_sport_count(), checks, fails);
   return fails ? 1 : 0;
 }

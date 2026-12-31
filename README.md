@@ -30,10 +30,13 @@ from the socket to the driver board (20 cm should cover it).
 
 ## How it is played
 
-| Button | Press | Hold |
-|---|---|---|
-| Left, right | Scores for that side | Takes the last score back (16 steps) |
-| Bar | Starts and stops the clock. In baseball, an out | Opens the menu |
+| Button | Press | Two quick presses | Hold |
+|---|---|---|---|
+| Left, right | Scores for that side | Takes a point off that side | Takes the last score back, whoever scored (16 steps) |
+| Bar | Starts and stops the clock. In baseball, an out | Starts the [screen saver](#the-screen-saver) | Opens the menu |
+
+Two quick presses are less than half a second apart. What the first one did is taken back, so a clock that ran
+runs on. For two real points, or two outs, leave a little more time between the presses.
 
 In the menu the side buttons move, the bar chooses, and holding the bar leaves. The menu has: next
 half or quarter, game, sport, the sport's own options (points, best of, minutes), swap sides, colours
@@ -46,14 +49,16 @@ have one.
 
 Sports where a score can be worth more than one (basketball, rugby, American football) open a
 chooser: the first press shows the most common value, each further press the next one, and the
-score counts after a second and a half without a press.
+score counts after a second and a half without a press. There two quick presses choose the next value, so
+hold to take a score back.
 
 ![Six moments on the display: table tennis, tennis, soccer, basketball, a chess clock and baseball](docs/img/display.png)
 
 ## The screen saver
 
 After five minutes without a press the display starts to play by itself, or goes dark if you prefer. It never does while a clock runs,
-and an unfinished game stays for an hour. Any button brings the game back, score and all, and that
+and an unfinished game stays for an hour. Two quick presses of the bar start it at once, in the middle of a game too.
+Any button brings the game back, score and all, and that
 press does nothing else. That goes for the three on the scoreboard and for the wireless ones.
 
 ![Nine screen savers: balls, Pong, fireworks, fish, the game of life, stars, the clock, and the weather twice](docs/img/savers.png)
@@ -67,7 +72,7 @@ press does nothing else. That goes for the three on the scoreboard and for the w
 | Clock | The time and the date |
 | Weather | The weather now, the temperature, and the highest and lowest of the day |
 | Screen off | Nothing: every lamp is off until the next press |
-| None | The game stays on the display |
+| None | The game stays on the display, and two quick presses of the bar are two presses |
 
 Choose one in the menu under SAVER, or in the app. The app also sets how long it waits (1, 5, 10 or 30 minutes),
 12 or 24 hours, and Fahrenheit or Celsius.
@@ -265,7 +270,7 @@ the batteries and removes buttons.
 | On the Zigbee button | On the scoreboard |
 |---|---|
 | One press | The same press. It counts about half a second later: a Sonoff button waits to see if a second one follows |
-| Two quick presses | Two presses |
+| Two quick presses | The same two: takes a point off that side, or starts the screen saver |
 | Long press, about 2 seconds | A hold: takes the last score back, or opens the menu |
 
 The light on the ESP32-C6 is red without a network, blinks blue while a button can join, and flashes white

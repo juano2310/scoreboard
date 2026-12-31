@@ -49,8 +49,8 @@ class WirelessSection extends StatelessWidget {
       text = 'Now hold the reset button of the Zigbee button for 5 seconds, until its light flashes. '
           'On a Sonoff SNZB-01 it is under the back cover.';
     } else if (buttons.isEmpty) {
-      text = 'Give each player a Zigbee button. One press scores, two quick presses count as two, '
-          'and a long press takes the last score back.';
+      text = 'Give each player a Zigbee button. One press scores, two quick presses take a point '
+          'off again, and a long press takes the last score back.';
     } else {
       text = 'Press a button to see which one it is.';
     }

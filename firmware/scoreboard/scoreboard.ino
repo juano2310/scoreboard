@@ -86,7 +86,7 @@ void pollButtons(uint32_t now) {
   stable = b;
 }
 
-// A wireless button does what the button it stands for does. Two quick presses are two presses.
+// A wireless button does what the button it stands for does. Its double press is two quick ones.
 void pollWireless(uint32_t now) {
   wireless::poll(now);
   sb_set_wireless(wireless::found());

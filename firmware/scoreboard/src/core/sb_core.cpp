@@ -9,6 +9,7 @@ using namespace draw;
 
 namespace {
 
+const uint32_t DOUBLE_MS = 450;      // two presses of a button this close together, see onTap
 const uint32_t HOLD_MS = 650;        // a press this long is a hold
 const uint32_t CHOOSE_MS = 1500;     // the value chooser commits after this long without a press
 const uint32_t SET_BREAK_MS = 5000;  // a finished set stays on screen this long
@@ -56,6 +57,8 @@ const int SET_COUNT = (int)(sizeof(SETS) / sizeof(SETS[0]));
 Game g;
 Game undoBuf[UNDO_N];
 int undoN;
+int8_t undoBy[UNDO_N];               // the team that scored in each step, or -1
+uint32_t pushes;                     // how many steps there have been
 
 uint32_t nowMs, lastMs, changes;
 struct Btn { uint8_t down, fired; uint32_t t0; } btn[3];
@@ -72,6 +75,9 @@ uint8_t wireless, wantsButton;          // see sb_set_wireless
 struct { uint8_t which, wait, units; } saverSet;
 bool saverOn;
 uint32_t idleMs, hushMs;             // since the last press; left of WAKE_MS
+struct {                             // everything as it was before the last press, see onTap
+  int8_t id; Game game; int8_t pend[2]; uint32_t pendT[2], breakUntil, ticked, pushes, at, changes;
+} before;
 bool online, hasTime, hasSky, night;
 uint32_t timeBase, timeAt, skyAt;    // the time was timeBase at timeAt
 int skyTemp, skyHigh, skyLow, skyCode;
@@ -94,9 +100,9 @@ void copyGame(Game &d, const Game &s) {
   for (unsigned i = 0; i < sizeof(Game); i++) b[i] = a[i];
 }
 
-void pushUndo() {
-  if (undoN == UNDO_N) { for (int i = 1; i < UNDO_N; i++) copyGame(undoBuf[i - 1], undoBuf[i]); undoN--; }
-  copyGame(undoBuf[undoN++], g);
+void pushUndo(int team = -1) {
+  if (undoN == UNDO_N) { for (int i = 1; i < UNDO_N; i++) { copyGame(undoBuf[i - 1], undoBuf[i]); undoBy[i - 1] = undoBy[i]; } undoN--; }
+  undoBy[undoN] = (int8_t)team; copyGame(undoBuf[undoN++], g); pushes++;
 }
 
 void applyOptions() {
@@ -166,12 +172,12 @@ void nextSet() {
 void rallyWon(int s) {
   const Sport &S = sp();
   if (S.serve == SV_SIDEOUT && g.server != s) {        // the server lost the rally: no point
-    pushUndo();
+    pushUndo(s);
     if (S.servers == 2 && g.serverNum == 1) g.serverNum = 2;
     else { g.server = (uint8_t)s; g.serverNum = 1; }
     snd(SB_SND_TICK); touch(); return;
   }
-  pushUndo();
+  pushUndo(s);
   if (g.pts[s] < 999) g.pts[s]++;
   if (S.serve == SV_WINNER) g.server = (uint8_t)s;
   else if (S.serve == SV_ROTATE) g.server = (uint8_t)rotServer();
@@ -198,8 +204,10 @@ void tennisSetWon(int s) {
   else snd(SB_SND_SET);
 }
 
+int tieServer() { return g.tbFirst ^ (((g.pts[0] + g.pts[1] + 1) / 2) & 1); }
+
 void tennisPoint(int s) {
-  pushUndo(); touch();
+  pushUndo(s); touch();
   int o = s ^ 1;
   g.pts[s]++;
   if (g.tiebreak) {
@@ -208,7 +216,7 @@ void tennisPoint(int s) {
       g.server = g.tbFirst ^ 1;
       tennisSetWon(s);
     } else {
-      g.server = g.tbFirst ^ (((g.pts[0] + g.pts[1] + 1) / 2) & 1);
+      g.server = (uint8_t)tieServer();
       snd(SB_SND_POINT);
     }
     return;
@@ -242,7 +250,7 @@ void nextPeriod() {
 void timedScore(int s) {
   int nv = nValues();
   if (nv <= 1) {
-    pushUndo(); g.pts[s] += sp().values[0] ? sp().values[0] : 1;
+    pushUndo(s); g.pts[s] += sp().values[0] ? sp().values[0] : 1;
     if (g.pts[s] > 999) g.pts[s] = 999;
     snd(SB_SND_POINT); touch(); return;
   }
@@ -254,7 +262,7 @@ void commitPending(int s) {
   int nv = nValues(), i = pend[s];
   pend[s] = -1;
   if (i < 0 || i >= nv) return;
-  pushUndo(); g.pts[s] += sp().values[i];
+  pushUndo(s); g.pts[s] += sp().values[i];
   if (g.pts[s] > 999) g.pts[s] = 999;
   snd(SB_SND_POINT); touch();
 }
@@ -274,7 +282,7 @@ void chessPress(int s) {
 
 // ------------------------------------------------------------------ baseball
 void baseRun(int s) {
-  pushUndo(); touch();
+  pushUndo(s); touch();
   if (g.pts[s] < 999) g.pts[s]++;
   snd(SB_SND_POINT);
   if (s == 1 && g.half == 1 && g.inning >= g.p[P_PERIODS] && g.pts[1] > g.pts[0]) { g.over = 1; g.winner = 1; snd(SB_SND_WIN); }
@@ -388,8 +396,7 @@ void menuTap(int id) {
 // The left button always belongs to whatever is drawn on the left.
 int teamOf(int id) { int s = id == SB_LEFT ? 0 : 1; return g.swap ? s ^ 1 : s; }
 
-void onTap(int id) {
-  if (menu) { menuTap(id); return; }
+void pressed(int id) {
   if (cardUntil) { cardUntil = 0; return; }
   if (tossing) { tossing = 0; return; }
   const Sport &S = sp();
@@ -778,8 +785,56 @@ saver::World world() {
 
 void showSaver() {
   if (saverSet.which == saver::NONE) return;
+  for (int s = 0; s < 2; s++) if (pend[s] >= 0) commitPending(s);     // or these two would end it in a moment
+  if (g.setBreak) nextSet();
   menu = 0; cardUntil = 0; tossing = 0; saverOn = true;
   saver::start(saverSet.which, nowMs, world());
+}
+
+// Where two quick presses of a side button take a point off. Not where they choose what a score is worth
+// or set the minutes, and not on the chess clock.
+bool takesPoints() {
+  int k = sp().kind;
+  return k == K_RALLY || k == K_TENNIS || k == K_BASE || (k == K_TIMED && nValues() <= 1);
+}
+
+// One point less for this team: its last score, if that was the last thing to happen. Otherwise just the
+// point, and the serve follows.
+void takePoint(int s) {
+  if (undoN && undoBy[undoN - 1] == s) { undo(); return; }
+  if (g.over || g.setBreak || g.pts[s] <= 0) { snd(SB_SND_TICK); return; }
+  pushUndo();
+  int one = sp().kind == K_TIMED && sp().values[0] ? sp().values[0] : 1;
+  g.pts[s] = (int16_t)(g.pts[s] > one ? g.pts[s] - one : 0);
+  if (sp().kind == K_RALLY && sp().serve == SV_ROTATE) g.server = (uint8_t)rotServer();
+  if (g.tiebreak) g.server = (uint8_t)tieServer();
+  snd(SB_SND_UNDO); touch();
+}
+
+// Two quick presses: a side button takes a point off, the bar starts the screen saver. The first press has
+// already done its work by then, as nothing should wait to see if a second one follows. So that is taken
+// back first: a clock that ran goes on and has lost no time.
+void pressedTwice(int id) {
+  int undone = undoN - (int)(pushes - before.pushes);
+  undoN = undone > 0 ? undone : 0;
+  copyGame(g, before.game); breakUntil = before.breakUntil;
+  for (int s = 0; s < 2; s++) { pend[s] = before.pend[s]; pendT[s] = before.pendT[s]; }
+  advance(lastMs - before.ticked);
+  touch();
+  if (id == SB_BAR) { snd(SB_SND_TICK); showSaver(); } else takePoint(teamOf(id));
+}
+
+void onTap(int id) {
+  bool twice = before.id == id && nowMs - before.at <= DOUBLE_MS && changes == before.changes;
+  before.id = -1;
+  if (menu) { menuTap(id); return; }
+  if (id == SB_BAR ? saverSet.which == saver::NONE : !takesPoints()) { pressed(id); return; }
+  if (twice) { pressedTwice(id); return; }
+  copyGame(before.game, g); before.breakUntil = breakUntil;
+  for (int s = 0; s < 2; s++) { before.pend[s] = pend[s]; before.pendT[s] = pendT[s]; }
+  before.ticked = lastMs; before.pushes = pushes; before.at = nowMs;
+  pressed(id);
+  before.id = (int8_t)id; before.changes = changes;
 }
 
 void idle(uint32_t dt) {
@@ -829,7 +884,7 @@ void sb_init(void) {
   for (unsigned i = 0; i < sizeof(Game); i++) b[i] = 0;
   g.ver = GAME_VER; g.bright = 2;
   undoN = 0; sndN = 0; menu = 0; noteKind = 0; wantsButton = 0; nowMs = lastMs = 0; changes = 0; cardUntil = 0;
-  saverSet = {saver::MIX, 1, 0}; saverOn = false; idleMs = hushMs = 0; online = hasTime = hasSky = false;
+  saverSet = {saver::MIX, 1, 0}; saverOn = false; idleMs = hushMs = 0; before.id = -1; online = hasTime = hasSky = false;
   for (int i = 0; i < 3; i++) { btn[i].down = 0; btn[i].fired = 0; btn[i].t0 = 0; }
   applyOptions(); resetGame(); render();
 }
@@ -848,7 +903,9 @@ void sb_tick(uint32_t now) {
   lastMs = now; nowMs = now;
   for (int i = 0; i < 3; i++)
     if (btn[i].down && !btn[i].fired && now - btn[i].t0 >= HOLD_MS) { btn[i].fired = 1; onHold(i); }
+  uint32_t was = changes;
   advance(dt);
+  if (before.changes == was) before.changes = changes;       // what time does is no reason to forget the first press
   idle(dt);
   render();
 }
@@ -885,7 +942,7 @@ int sb_load(const uint8_t *buf, int n) {
   g.running = 0;                                       // a clock never restarts on its own
   if (g.colors >= SET_COUNT) g.colors = 0;             // saved by a firmware that had more
   g.bright &= 3;
-  undoN = 0; pend[0] = pend[1] = -1; menu = 0; cardUntil = 0; tossing = 0;
+  undoN = 0; pend[0] = pend[1] = -1; menu = 0; cardUntil = 0; tossing = 0; before.id = -1;
   breakUntil = 0;                                      // a set break ends at the next tick
   return 1;
 }
