@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scoreboard/app.dart';
@@ -23,11 +25,20 @@ Future<BoardController> open(WidgetTester tester, FakeRadio radio, {Size size = 
   return controller;
 }
 
+/// Lets everything that was started come to its end. The end of a subscription is announced outside the
+/// clock of the test, so the test has to step out of it for a moment: pumping alone would wait forever.
+Future<void> settle(WidgetTester tester) async {
+  for (int i = 0; i < 20; i++) {
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+  }
+}
+
 Future<void> link(WidgetTester tester) async {
   await tester.tap(find.text('FIND MY SCOREBOARD'));
-  await tester.pumpAndSettle();
+  await settle(tester);
   await tester.tap(find.text('Scoreboard'));
-  await tester.pumpAndSettle();
+  await settle(tester);
 }
 
 void main() {
@@ -50,14 +61,14 @@ void main() {
     board.commands.clear();
     await tester.tap(find.byKey(const ValueKey<String>('left')));
     await tester.tap(find.byKey(const ValueKey<String>('bar')));
-    await tester.pumpAndSettle();
+    await settle(tester);
     await tester.longPress(find.byKey(const ValueKey<String>('right')));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(board.commands, <String>['T 0', 'T 1', 'H 2']);
     board.change(<String, Object?>{
       'keys': <String>['Score', 'Start', 'Score'],
     });
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(find.text('Start'), findsOneWidget);
   });
 
@@ -67,8 +78,9 @@ void main() {
       final BoardController controller = await open(tester, FakeRadio(<FakeBoard>[board]), size: size);
       await link(tester);
       expect(find.byKey(const ValueKey<String>('bar')), findsOneWidget);
-      await controller.disconnect();
-      await tester.pumpAndSettle();
+      unawaited(controller.disconnect());
+      await settle(tester);
+      expect(controller.state, LinkState.off);
       await tester.pumpWidget(const SizedBox());
     }
   });
@@ -79,21 +91,36 @@ void main() {
     await link(tester);
     board.commands.clear();
     await tester.tap(find.byKey(const ValueKey<String>('sport')));
-    await tester.pumpAndSettle();
+    await settle(tester);
     await tester.ensureVisible(find.text('Badminton'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     await tester.tap(find.text('Badminton'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(find.text('Start Badminton?'), findsOneWidget);
     await tester.tap(find.text('CANCEL'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(board.commands, isEmpty);
     await tester.tap(find.text('Badminton'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     await tester.tap(find.text('START'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(board.commands, <String>['S 1']);
     expect(find.byKey(const ValueKey<String>('bar')), findsOneWidget);
+  });
+
+  testWidgets('shows every colour set on a narrow phone', (WidgetTester tester) async {
+    final FakeBoard board = FakeBoard();
+    await open(tester, FakeRadio(<FakeBoard>[board]), size: const Size(320, 2600));
+    await link(tester);
+    await tester.tap(find.text('SETTINGS'));
+    await settle(tester);
+    board.commands.clear();
+    for (int i = 2; i <= 12; i++) {
+      await tester.tap(find.bySemanticsLabel('Colors $i'));
+      await settle(tester);
+    }
+    expect(board.commands, <String>[for (int i = 1; i < 12; i++) 'C $i']);
+    expect(find.bySemanticsLabel('Colors 13'), findsNothing);
   });
 
   testWidgets('adds a wireless button and changes what it does', (WidgetTester tester) async {
@@ -105,26 +132,26 @@ void main() {
     await open(tester, FakeRadio(<FakeBoard>[board]), size: const Size(500, 2600));
     await link(tester);
     await tester.tap(find.text('SETTINGS'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     board.commands.clear();
     await tester.tap(find.text('ADD A BUTTON'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(board.commands, <String>['Z 74 60']);
     board.change(zigbee(58, <Object?>[]));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(find.text('STOP, 58 S LEFT'), findsOneWidget);
     board.change(zigbee(0, <Object?>[
       <Object?>[0, 87, '3F2A'],
     ]));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(find.text('Button 3F2A'), findsOneWidget);
     expect(find.text('BATTERY 87 %'), findsOneWidget);
     await tester.tap(find.text('RIGHT'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     await tester.tap(find.text('REMOVE'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     await tester.tap(find.text('REMOVE').last);
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(board.commands, <String>['Z 74 60', 'Z 77 0 2', 'Z 88 0']);
   });
 
@@ -137,18 +164,20 @@ void main() {
     final BoardController controller = await open(tester, radio);
     await link(tester);
     await tester.tap(find.text('SETTINGS'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(find.byType(SettingsScreen), findsOneWidget);
     await tester.scrollUntilVisible(find.text('UPDATE'), 200);
+    await tester.ensureVisible(find.text('UPDATE'));
+    await settle(tester);
     await tester.tap(find.text('UPDATE'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(controller.error, isNull);
     expect(before.received.length, 4000);
     expect(before.commands.last, 'E');
     before.drop(); // it restarts
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(radio.asked, <String>['aa:bb', 'aa:bb']);
     expect(controller.state, LinkState.linked);
     expect(controller.status?.version, '0.2.0');
@@ -160,9 +189,9 @@ void main() {
     await open(tester, FakeRadio(<FakeBoard>[board]));
     await link(tester);
     await tester.tap(find.text('SETTINGS'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     board.drop();
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(find.byType(SettingsScreen), findsNothing);
     expect(find.text('The Bluetooth connection was lost.'), findsOneWidget);
   });
