@@ -9,10 +9,16 @@ a["wall_screws"] = sc.make_wall_screw_mocks()
 a["feet"] = sc.make_feet_mock()
 a["clamp"] = sc.clamp_screw_mock()
 a["plug"] = sc.make_usb_plug_mock()
+a["driver"] = sc.make_driver_mock()
+a["zigbee_clip"] = sc.make_zigbee_clip()
+a["zigbee_board"] = sc.make_zigbee_mock()
+a["zigbee_screw"] = sc.zigbee_screw_mock()
 a["socket_long"] = sc.socket_mock(length=20.0, out=sc.CH_D)      # long socket slid out flush with the back
 skip = {("retainers", "cap_left"), ("retainers", "cap_right"), ("retainers", "bar"),   # screws thread into the pins
-        ("clamp", "cover"), ("clamp", "socket"), ("clamp", "socket_long"),
-        ("socket", "socket_long"), ("plug", "socket_long")}                                     # clamp threads in and presses the barrel
+        ("clamp", "cover"), ("clamp", "socket"), ("clamp", "socket_long"),    # threads in and presses the barrel
+        ("socket", "socket_long"), ("plug", "socket_long"),
+        ("zigbee_screw", "zigbee_clip"),                               # threads in
+        ("zigbee_board", "zigbee_clip")}                              # crush ribs: checked on its own below
 # the cover turned 180 degrees (groove up), with its socket, clamp, plug and wall screws
 for k in ("cover", "socket", "clamp", "plug", "wall_screws"):
     a[k + "_up"] = sc.flip(a[k])
@@ -43,6 +49,18 @@ leg = 3.5
 print(f"switch leg protrusion below PCB (3.5 mm legs): {leg - (sc.H - sc.RECESS - sc.SW_SEAT - (sc.H - sc.TOPW)) - sc.PCB_T:.2f} mm")
 for k in ("body", "cover", "round_cap", "bar_cap"):
     print(k, "valid" if p[k].val().isValid() else "INVALID")
+
+# The Zigbee board: every length sellers give and both ends of the thickness, its grip on the crush ribs,
+# and its way in from above with the wires soldered on
+for length in (22.5, 25.5, 27.0):
+    for thick in (1.0, 1.6):
+        m = sc.make_zigbee_mock(length, thick)
+        grip = m.intersect(a["zigbee_clip"]).val().Volume()
+        hits = [k for k in a if not k.startswith("zigbee") and m.intersect(a[k]).val().Volume() > 1e-3]
+        path = max(m.translate((0, 0, d)).intersect(a["zigbee_clip"]).val().Volume() for d in (0.5, 4, 8, 12, 16, 20, 24))
+        print(f"Zigbee board {length} x {thick}: pressed into the ribs {grip:.2f} mm3, on the way in {path:.2f} mm3, hits {hits or 'nothing'}")
+d = a["zigbee_clip"].val().distance(a["driver"].val())
+print(f"Zigbee clip to driver board {d:.1f} mm | its pins to the GPIO connector {sc.zigbee_board_place()[0] - sc.DRV_GPIO_X:.1f} mm sideways")
 
 # turned cover: every screw hole must land on a pilot, and every pilot must get a screw
 sites = [(x, sc.ZI_T) for x in sc.TOP_BOSS_X] + [(x, sc.ZI_B) for x in sc.BOT_BOSS_X]
