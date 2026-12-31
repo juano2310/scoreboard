@@ -14,7 +14,14 @@ Uint8List sample(String name) => File('test/samples/$name').readAsBytesSync();
 
 /// Plays the scoreboard's side of firmware/scoreboard/ble.cpp.
 class FakeBoard implements BoardLink {
-  FakeBoard({this.max = 512, this.loseAfter});
+  FakeBoard({this.max = 512, this.loseAfter, this.hasSavers = true}) {
+    if (!hasSavers) {
+      state.remove('sv');
+    }
+  }
+
+  /// False plays a firmware from before the screen savers.
+  final bool hasSavers;
 
   final int max;
 
@@ -122,6 +129,11 @@ class FakeBoard implements BoardLink {
         final List<String> lines = const LineSplitter().convert(utf8.decode(sample('sports.jsonl')));
         for (final String line in lines) {
           _events.add(Uint8List.fromList(utf8.encode(line)));
+        }
+        if (hasSavers) {
+          for (final String line in const LineSplitter().convert(utf8.decode(sample('savers.jsonl')))) {
+            _events.add(Uint8List.fromList(utf8.encode(line)));
+          }
         }
         send(<String, Object?>{'t': 'sports', 'n': lines.length});
       case 'R':

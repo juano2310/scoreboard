@@ -306,6 +306,66 @@ class RdButton extends StatelessWidget {
   }
 }
 
+/// A line of text to type, under its name.
+class RdField extends StatelessWidget {
+  const RdField({
+    super.key,
+    required this.name,
+    required this.controller,
+    this.secret = false,
+    this.action,
+    this.onSubmitted,
+  });
+
+  final String name;
+  final TextEditingController controller;
+
+  /// Shows dots instead of the letters.
+  final bool secret;
+
+  /// Something to tap, at the end of the line with the name.
+  final Widget? action;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget? end = action;
+    const OutlineInputBorder edge =
+        OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: RdColors.line));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(RdSpace.s5, RdSpace.s4, RdSpace.s5, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(children: <Widget>[Expanded(child: Text(name, style: RdText.row)), if (end != null) end]),
+          const SizedBox(height: RdSpace.s2),
+          Semantics(
+            label: name,
+            child: TextField(
+              controller: controller,
+              obscureText: secret,
+              autocorrect: false,
+              enableSuggestions: false,
+              style: RdText.body,
+              cursorColor: RdColors.text,
+              onSubmitted: onSubmitted,
+              decoration: const InputDecoration(
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(horizontal: RdSpace.s3, vertical: RdSpace.s3),
+                enabledBorder: edge,
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.zero,
+                  borderSide: BorderSide(color: RdColors.text),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Buttons of the same width, 12 apart.
 class RdActions extends StatelessWidget {
   const RdActions({super.key, required this.children});

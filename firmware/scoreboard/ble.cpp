@@ -4,15 +4,17 @@
 //   info     read, open to all          {"name","board","version","proto":1}
 //   status   read, paired only          the state of the game and the settings, see sb_link_status
 //   command  write, paired only         first byte says what:
-//              T H S G N O W C L          play and settings, see sb_link_run
+//              T H S G N O W C L V D F A  play and settings, see sb_link_run
 //              Z                          wireless buttons, see runWireless in scoreboard.ino
-//              'P'                        list the sports
+//              Y                          Wi-Fi and the place, see net.h
+//              'P'                        list the sports and the screen savers, and tell about the network
 //              'R'                        send the picture again
 //              'U' size(4, low first) sha256(32)   start an update
 //              'E'                        all sent: check it and restart
 //              'X'                        give up the update
 //   data     write without reply, paired only   offset(4, low first) then a piece of the firmware
 //   event    notify    {"t":"st"} the status changed: read it   {"t":"sp",...} {"t":"sports","n"}
+//                      {"t":"sv",...} a screen saver  {"t":"net",...} the network, also when it changes
 //                      {"t":"ok","of"[,"max"]} {"t":"err","of","msg"} {"t":"ack","n"}
 //   picture  notify    number, part, parts, then a piece of what sb_pack made
 //
@@ -51,14 +53,14 @@ constexpr uint32_t CODE_MS = 60000;           // the code goes away by itself
 constexpr uint32_t STRANGER_MS = 90000;       // a phone that does not pair may not keep the line busy
 constexpr uint16_t NOBODY = 0xFFFF;
 
-struct Message { uint8_t n; uint8_t b[40]; };   // the longest command is 'U', 37 bytes
+struct Message { uint8_t n; uint8_t b[sizeof(Command::bytes)]; };
 
 NimBLECharacteristic *event = nullptr, *picture = nullptr;
 QueueHandle_t forGame, forLink;
-SemaphoreHandle_t lock;                       // guards the two below
-char status[512] = "{}";
+SemaphoreHandle_t lock;                       // guards the three below
+char status[512] = "{}", network[160] = "{}";
 uint8_t packed[SB_PACK_MAX]; int packedLen = 0;
-std::atomic<bool> newStatus{false}, newPicture{false};
+std::atomic<bool> newStatus{false}, newPicture{false}, newNet{false};
 
 StreamBufferHandle_t incoming = nullptr;      // only while an update runs
 std::atomic<uint32_t> expected{0};            // next offset the data must have
@@ -171,10 +173,19 @@ void startUpdate(const Message &m) {
   send(b);
 }
 
+void sendNet() {
+  char b[sizeof network];
+  { Locked l; memcpy(b, network, sizeof b); }
+  send(b);
+}
+
 void listSports() {
   char b[256];
   for (int i = 0; i < sb_sport_count(); i++)
     if (sb_link_sport(i, b, sizeof b, longest)) send(b);
+  for (int i = 0; i < sb_saver_count(); i++)
+    if (sb_link_saver(i, b, sizeof b)) send(b);
+  sendNet();
   snprintf(b, sizeof b, "{\"t\":\"sports\",\"n\":%d}", sb_sport_count());
   send(b);
 }
@@ -221,6 +232,7 @@ void task(void *) {
       if (h == NOBODY) continue;
       if (!paired) { if (millis() - phoneSince > STRANGER_MS) { phoneSince = millis(); NimBLEDevice::getServer()->disconnect(h); } continue; }
       if (newStatus.exchange(false)) send("{\"t\":\"st\"}");
+      if (newNet.exchange(false)) sendNet();
       if (newPicture.exchange(false)) sendPicture();
       continue;
     }
@@ -302,6 +314,13 @@ void setStatus(const char *json) {
   if (strcmp(status, json) == 0) return;
   strlcpy(status, json, sizeof status);
   newStatus = true;
+}
+
+void setNet(const char *json) {
+  Locked l;
+  if (strcmp(network, json) == 0) return;
+  strlcpy(network, json, sizeof network);
+  newNet = true;
 }
 
 void setPicture(const uint8_t *p, int n) {

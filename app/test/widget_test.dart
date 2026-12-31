@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_board.dart';
 import 'firmware_test.dart' show site;
+import 'place_search_test.dart' show atlas;
 
 Future<BoardController> open(WidgetTester tester, FakeRadio radio, {Size size = const Size(400, 860)}) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -18,6 +19,7 @@ Future<BoardController> open(WidgetTester tester, FakeRadio radio, {Size size = 
   final BoardController controller = BoardController(
     radio: radio,
     feed: site(),
+    places: atlas(),
     restartTime: const Duration(milliseconds: 50),
   );
   addTearDown(controller.dispose);
@@ -153,6 +155,74 @@ void main() {
     await tester.tap(find.text('REMOVE').last);
     await settle(tester);
     expect(board.commands, <String>['Z 74 60', 'Z 77 0 2', 'Z 88 0']);
+  });
+
+  testWidgets('chooses a screen saver on a narrow phone', (WidgetTester tester) async {
+    final FakeBoard board = FakeBoard();
+    await open(tester, FakeRadio(<FakeBoard>[board]), size: const Size(320, 3600));
+    await link(tester);
+    await tester.tap(find.text('SETTINGS'));
+    await settle(tester);
+    board.commands.clear();
+    await tester.tap(find.text('FIREWORKS'));
+    await tester.tap(find.text('10 MIN'));
+    await tester.tap(find.text('24 HOURS'));
+    await tester.tap(find.text('°C'));
+    await tester.tap(find.text('SHOW IT NOW'));
+    await settle(tester);
+    expect(board.commands, <String>['V 5', 'D 2', 'F 1', 'F 2', 'A']);
+    board.change(<String, Object?>{
+      'sv': <int>[5, 2, 3, 1],
+    });
+    await settle(tester);
+    expect(find.text('ON NOW'), findsOneWidget);
+    board.commands.clear();
+    await tester.tap(find.text('°F')); // leaves the 24 hours as they are
+    await settle(tester);
+    expect(board.commands, <String>['F 1']);
+  });
+
+  testWidgets('a firmware without screen savers has none in the settings', (WidgetTester tester) async {
+    await open(tester, FakeRadio(<FakeBoard>[FakeBoard(hasSavers: false)]), size: const Size(400, 3600));
+    await link(tester);
+    await tester.tap(find.text('SETTINGS'));
+    await settle(tester);
+    expect(find.text('BRIGHTNESS'), findsNothing);
+    expect(find.text('Brightness'), findsOneWidget);
+    expect(find.text('SCREEN SAVER'), findsNothing);
+  });
+
+  testWidgets('gives the scoreboard a network and a place', (WidgetTester tester) async {
+    final FakeBoard board = FakeBoard();
+    await open(tester, FakeRadio(<FakeBoard>[board]), size: const Size(400, 3600));
+    await link(tester);
+    await tester.tap(find.text('SETTINGS'));
+    await settle(tester);
+    expect(find.text('Time and weather for Lisbon.'), findsOneWidget);
+    await tester.tap(find.text('Wi-Fi and place'));
+    await settle(tester);
+    board.commands.clear();
+    await tester.enterText(find.byType(TextField).at(0), 'Hi');
+    await tester.enterText(find.byType(TextField).at(1), 'pass');
+    await tester.tap(find.text('CONNECT'));
+    await settle(tester);
+    expect(board.commands, <String>['Y 78 2 72 105 112 97 115 115']);
+    board.send(<String, Object?>{'t': 'net', 's': 4, 'n': 'Hi', 'p': 'Lisbon'});
+    await settle(tester);
+    expect(find.text('The network did not let the scoreboard in. Check the password.'), findsOneWidget);
+    board.commands.clear();
+    await tester.enterText(find.byType(TextField).at(2), 'spring');
+    await tester.tap(find.text('SEARCH'));
+    await settle(tester);
+    await tester.tap(find.text('Missouri, United States'));
+    await settle(tester);
+    expect(board.commands.single, startsWith('Y 80 ${3722 & 0xFF} ${3722 >> 8} '));
+    expect(find.text('Missouri, United States'), findsNothing);
+    await tester.tap(find.text('FORGET'));
+    await settle(tester);
+    await tester.tap(find.text('FORGET').last);
+    await settle(tester);
+    expect(board.commands.last, 'Y 78 0');
   });
 
   testWidgets('updates the firmware and comes back by itself', (WidgetTester tester) async {

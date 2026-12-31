@@ -8,6 +8,7 @@ import 'services/board_exception.dart';
 import 'services/board_radio.dart';
 import 'services/firmware_feed.dart';
 import 'services/picture.dart';
+import 'services/place_search.dart';
 
 enum LinkState { off, searching, connecting, linked }
 
@@ -16,14 +17,17 @@ class BoardController extends ChangeNotifier {
   BoardController({
     this.radio = const UniversalBoardRadio(),
     FirmwareFeed? feed,
+    PlaceSearch? places,
     this.keepAwake,
     this.restartTime = const Duration(seconds: 6),
-  }) : feed = feed ?? FirmwareFeed();
+  })  : feed = feed ?? FirmwareFeed(),
+        places = places ?? PlaceSearch();
 
   static const String _lastKey = 'board.last';
 
   final BoardRadio radio;
   final FirmwareFeed feed;
+  final PlaceSearch places;
 
   /// Keeps the phone's screen on while it is the remote.
   final Future<void> Function({required bool enable})? keepAwake;
@@ -38,6 +42,11 @@ class BoardController extends ChangeNotifier {
   bool searched = false;
   BoardStatus? status;
   List<Sport> sports = <Sport>[];
+
+  /// The names of the screen savers, and the network behind two of them. Empty and null for a firmware
+  /// that has none.
+  List<String> savers = <String>[];
+  BoardNetwork? network;
   String? error;
   String? note;
 
@@ -57,6 +66,7 @@ class BoardController extends ChangeNotifier {
   StreamSubscription<List<FoundBoard>>? _scan;
   StreamSubscription<void>? _changes;
   StreamSubscription<LedPicture>? _pictures;
+  StreamSubscription<BoardNetwork>? _networks;
 
   bool get updating => updateStep != null;
 
@@ -154,8 +164,11 @@ class BoardController extends ChangeNotifier {
       _id = id;
       _changes = open.changes.listen((_) => _refresh());
       _pictures = open.pictures.listen((LedPicture p) => picture.value = p);
+      _networks = open.networks.listen((BoardNetwork n) => _show(() => network = n));
       _show(() {
         status = first;
+        savers = <String>[];
+        network = null;
         state = LinkState.linked;
         note = null;
         found = <FoundBoard>[];
@@ -166,7 +179,10 @@ class BoardController extends ChangeNotifier {
       unawaited(_remember(id));
       await open.askPicture();
       final List<Sport> list = await open.sports();
-      _show(() => sports = list);
+      _show(() {
+        sports = list;
+        savers = open.savers;
+      });
       return true;
     } catch (e) {
       if (state == LinkState.linked) {
@@ -225,8 +241,10 @@ class BoardController extends ChangeNotifier {
   Future<void> _end(BoardBle board) async {
     await _changes?.cancel();
     await _pictures?.cancel();
+    await _networks?.cancel();
     _changes = null;
     _pictures = null;
+    _networks = null;
     await board.close();
   }
 

@@ -1,8 +1,11 @@
 // Scoreboard core. See sb_core.h. No heap, no library calls: it builds for the ESP32, a PC and
-// WebAssembly from this one file.
+// WebAssembly from this file, sb_draw.cpp and sb_saver.cpp.
 #include "sb_core.h"
-#include "sb_fonts.h"
+#include "sb_draw.h"
+#include "sb_saver.h"
 #include "sb_sports.h"
+
+using namespace draw;
 
 namespace {
 
@@ -13,6 +16,10 @@ const uint32_t CARD_MS = 1500;       // the sport's name after choosing it
 const int TOSS_TURNS = 14;           // half turns of the coin, each a little slower than the one before
 const uint32_t TOSS_SHOW_MS = 5000;  // who won the toss
 const int UNDO_N = 16;
+const uint8_t SAVER_WAIT[4] = {1, 5, 10, 30};      // minutes without a press until the screen saver
+const uint32_t SCORE_WAIT_MS = 60 * 60000u;        // the same in an unfinished game
+const uint32_t WAKE_MS = 500;        // after the press that ended it, others do nothing for this long
+const uint32_t SKY_MS = 3 * 3600000u;              // weather older than this is not shown
 
 // Everything that makes up the game in progress. Saved as it is, so keep it plain.
 struct Game {
@@ -52,7 +59,6 @@ int undoN;
 
 uint32_t nowMs, lastMs, changes;
 struct Btn { uint8_t down, fired; uint32_t t0; } btn[3];
-uint8_t fb[SB_W * SB_H * 3];
 int8_t pend[2];
 uint32_t pendT[2];
 uint32_t breakUntil, cardUntil;
@@ -62,15 +68,24 @@ uint8_t sndQ[8]; int sndN;
 int noteKind, noteValue;                // see sb_note
 uint8_t wireless, wantsButton;          // see sb_set_wireless
 
-enum { M_NEXT, M_GAME, M_SPORT, M_OPT0, M_OPT1, M_SWAP, M_COLORS, M_BRIGHT, M_ADD, M_EXIT };
-enum { A_NEW, A_TOSS, A_COUNT };   // what GAME in the menu can do
+// The screen saver. Its settings are not part of a game, so they are saved apart from it.
+struct { uint8_t which, wait, units; } saverSet;
+bool saverOn;
+uint32_t idleMs, hushMs;             // since the last press; left of WAKE_MS
+bool online, hasTime, hasSky, night;
+uint32_t timeBase, timeAt, skyAt;    // the time was timeBase at timeAt
+int skyTemp, skyHigh, skyLow, skyCode;
+
+enum { M_NEXT, M_GAME, M_SPORT, M_OPT0, M_OPT1, M_SWAP, M_COLORS, M_BRIGHT, M_SAVER, M_ADD, M_EXIT };
+enum { A_NEW, A_TOSS, A_COUNT };     // what GAME in the menu can do
 uint8_t menu;                        // 0 game, 1 menu, 2 choosing a sport, 3 choosing one of the A_
-uint8_t mItems[11]; int mCount, mItem, mSport, mGame;
+uint8_t mItems[12]; int mCount, mItem, mSport, mGame;
 
 // ------------------------------------------------------------------ small helpers
 const Sport &sp() { return SPORTS[g.sport]; }
 void snd(int s) { if (sndN < 8) sndQ[sndN++] = (uint8_t)s; }
-void touch() { changes++; }
+void wake() { idleMs = 0; saverOn = false; }
+void touch() { changes++; wake(); }   // something happened in the game: show it
 void stir(uint32_t now) { luck = (luck ^ now) * 2654435761u; luck ^= luck >> 15; }
 int nValues() { int n = 0; while (n < 4 && sp().values[n]) n++; return n; }
 
@@ -288,7 +303,7 @@ void buildMenu() {
   if (S.opt[0].label) mItems[mCount++] = M_OPT0;
   if (S.opt[1].label) mItems[mCount++] = M_OPT1;
   if (S.kind != K_TIMER) mItems[mCount++] = M_SWAP;
-  mItems[mCount++] = M_COLORS; mItems[mCount++] = M_BRIGHT;
+  mItems[mCount++] = M_COLORS; mItems[mCount++] = M_BRIGHT; mItems[mCount++] = M_SAVER;
   if (wireless) mItems[mCount++] = M_ADD;
   mItems[mCount++] = M_EXIT;
 }
@@ -363,6 +378,7 @@ void menuTap(int id) {
     case M_SWAP: g.swap ^= 1; snd(SB_SND_TICK); touch(); break;
     case M_COLORS: g.colors = (uint8_t)((g.colors + 1) % SET_COUNT); snd(SB_SND_TICK); touch(); break;
     case M_BRIGHT: g.bright = (uint8_t)((g.bright + 1) % 4); snd(SB_SND_TICK); touch(); break;
+    case M_SAVER: sb_set_saver((saverSet.which + 1) % saver::COUNT); snd(SB_SND_TICK); break;
     case M_ADD: wantsButton = 1; menu = 0; snd(SB_SND_TICK); break;
     default: menu = 0; snd(SB_SND_TICK); break;
   }
@@ -449,66 +465,13 @@ int clockSeconds() {
 }
 
 // ------------------------------------------------------------------ drawing
-const uint8_t BONE[3] = {242, 241, 236};
-const uint8_t DIM[3] = {165, 163, 154};      // the panel shows this at about a third of BONE's light
-const uint8_t SKY[3] = {110, 190, 255};      // the top line of the menu and the notes
-const uint8_t ACCENT[3] = {255, 106, 61};    // what is set now
-const uint8_t FAINT[3] = {44, 44, 40};
-
-void px(int x, int y, const uint8_t *c) {
-  if (x < 0 || y < 0 || x >= SB_W || y >= SB_H) return;
-  uint8_t *p = fb + (y * SB_W + x) * 3; p[0] = c[0]; p[1] = c[1]; p[2] = c[2];
-}
-void rect(int x, int y, int w, int h, const uint8_t *c) {
-  for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) px(x + i, y + j, c);
-}
-int len(const char *s) { int n = 0; while (s && s[n]) n++; return n; }
-
-// The small font has room for only three columns, so its N looks as if two lamps were out: use the
-// large one for anything with an N in it.
-void glyph(int x, int y, char ch, const uint8_t *c, bool small) {
-  if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
-  if (ch < 32 || ch > 95) ch = '?';
-  if (small) { const uint8_t *r = SB_FONT_4X6[ch - 32]; for (int j = 0; j < 6; j++) for (int i = 0; i < 4; i++) if (r[j] & (0x80 >> i)) px(x + i, y + j, c); }
-  else { const uint8_t *r = SB_FONT_5X7[ch - 32]; for (int j = 0; j < 7; j++) for (int i = 0; i < 5; i++) if (r[j] & (0x80 >> i)) px(x + i, y + j, c); }
-}
-void text(int x, int y, const char *s, const uint8_t *c, bool small) {
-  int adv = small ? 4 : 5;
-  for (int i = 0; s && s[i]; i++) glyph(x + i * adv, y, s[i], c, small);
-}
-// centred on cx; the glyphs carry one blank column on their right
-void textC(int cx, int y, const char *s, const uint8_t *c, bool small) {
-  int adv = small ? 4 : 5;
-  text(cx - (len(s) * adv - 1) / 2, y, s, c, small);
-}
-void num(char *out, int v, int minDigits) {
-  char tmp[8]; int n = 0;
-  if (v < 0) v = 0;
-  do { tmp[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 7);
-  while (n < minDigits) tmp[n++] = '0';
-  for (int i = 0; i < n; i++) out[i] = tmp[n - 1 - i];
-  out[n] = 0;
-}
 void mmss(char *out, int sec) {
   char a[8], b[8]; num(a, sec / 60, 1); num(b, sec % 60, 2);
   int i = 0; for (int k = 0; a[k]; k++) out[i++] = a[k];
   out[i++] = ':'; out[i++] = b[0]; out[i++] = b[1]; out[i] = 0;
 }
 
-// seven-segment glyphs with the outer corners left off; bit 0 = top, then clockwise, bit 6 = middle
-const uint8_t SEG[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
-const uint8_t SEG_A = 0x77, SEG_D = 0x5E, SEG_DASH = 0x40;
-void seg(int x, int y, int w, int h, int t, uint8_t m, const uint8_t *c) {
-  int mid = (h - t) / 2;
-  if (m & 0x01) rect(x + 1, y, w - 2, t, c);
-  if (m & 0x40) rect(x + 1, y + mid, w - 2, t, c);
-  if (m & 0x08) rect(x + 1, y + h - t, w - 2, t, c);
-  if (m & 0x20) rect(x, y + 1, t, mid + t - 2, c);
-  if (m & 0x02) rect(x + w - t, y + 1, t, mid + t - 2, c);
-  if (m & 0x10) rect(x, y + mid + 1, t, h - mid - 2, c);
-  if (m & 0x04) rect(x + w - t, y + mid + 1, t, h - mid - 2, c);
-}
-const int BIG_W = 11, BIG_H = 21, BIG_T = 3, MED_W = 7, MED_H = 12, MED_T = 2, SCORE_Y = 9;
+const int SCORE_Y = 9;
 int sideCx(int side) { return side == 0 ? 13 : 50; }
 
 void bigPair(int side, uint8_t a, uint8_t b, const uint8_t *c) {   // a = 0 draws one glyph, centred
@@ -741,6 +704,7 @@ void drawMenu() {
         rect(13 + i * 10, 30 - h, 8, h, i <= g.bright ? ACCENT : DIM);
       }
       break;
+    case M_SAVER: head("MENU", "SAVER"); lines(saver::name(saverSet.which), 0, ACCENT, 2); break;
     case M_ADD: head("MENU", "BUTTON"); lines("ADD", 0, ACCENT, 2); break;
     default: head("MENU", "EXIT"); lines("BACK TO", "THE GAME", ACCENT, 2); break;
   }
@@ -802,9 +766,46 @@ void drawNote() {
   rect(6, 22, 52 * noteValue / 100, 5, BONE);
 }
 
+// ------------------------------------------------------------------ screen saver
+saver::World world() {
+  saver::World w;
+  w.left = teamColor(teamAt(0)); w.right = teamColor(teamAt(1));
+  w.online = online; w.hasTime = hasTime; w.time = timeBase + (nowMs - timeAt) / 1000;
+  w.h24 = saverSet.units & 1; w.celsius = saverSet.units & 2;
+  w.hasSky = hasSky; w.night = night; w.temp = skyTemp; w.high = skyHigh; w.low = skyLow; w.code = skyCode;
+  return w;
+}
+
+void showSaver() {
+  if (saverSet.which == saver::NONE) return;
+  menu = 0; cardUntil = 0; tossing = 0; saverOn = true;
+  saver::start(saverSet.which, nowMs, world());
+}
+
+void idle(uint32_t dt) {
+  hushMs = hushMs > dt ? hushMs - dt : 0;
+  if (hasTime) while (nowMs - timeAt >= 60000) { timeAt += 60000; timeBase += 60; }
+  if (hasSky && nowMs - skyAt > SKY_MS) hasSky = false;
+  if (saverOn) return;
+  if (g.running || noteKind) { idleMs = 0; return; }   // a clock that runs is a game, press or no press
+  idleMs += dt;
+  uint32_t wait = SAVER_WAIT[saverSet.wait] * 60000u;
+  if (sb_in_play() && wait < SCORE_WAIT_MS) wait = SCORE_WAIT_MS;
+  if (idleMs >= wait) { idleMs = 0; showSaver(); }
+}
+
+// Every press comes by here first: 1 if it only ends the screen saver.
+int wakes() {
+  idleMs = 0;
+  if (!saverOn) return hushMs > 0;
+  saverOn = false; hushMs = WAKE_MS; snd(SB_SND_TICK);
+  return 1;
+}
+
 void render() {
   for (unsigned i = 0; i < sizeof(fb); i++) fb[i] = 0;
   if (noteKind) { drawNote(); return; }
+  if (saverOn) { saver::show(nowMs, world()); return; }
   if (menu) { drawMenu(); return; }
   if (cardUntil) { lines(sp().l1, sp().l2, BONE, 0); return; }
   if (tossing) { drawToss(); return; }
@@ -828,6 +829,7 @@ void sb_init(void) {
   for (unsigned i = 0; i < sizeof(Game); i++) b[i] = 0;
   g.ver = GAME_VER; g.bright = 2;
   undoN = 0; sndN = 0; menu = 0; noteKind = 0; wantsButton = 0; nowMs = lastMs = 0; changes = 0; cardUntil = 0;
+  saverSet = {saver::MIX, 1, 0}; saverOn = false; idleMs = hushMs = 0; online = hasTime = hasSky = false;
   for (int i = 0; i < 3; i++) { btn[i].down = 0; btn[i].fired = 0; btn[i].t0 = 0; }
   applyOptions(); resetGame(); render();
 }
@@ -836,7 +838,7 @@ void sb_button(int id, int down, uint32_t now) {
   if (id < 0 || id > 2) return;
   nowMs = now; stir(now);
   Btn &b = btn[id];
-  if (down && !b.down) { b.down = 1; b.fired = 0; b.t0 = now; }
+  if (down && !b.down) { b.down = 1; b.t0 = now; b.fired = (uint8_t)wakes(); }
   else if (!down && b.down) { b.down = 0; if (!b.fired) onTap(id); }
 }
 
@@ -847,6 +849,7 @@ void sb_tick(uint32_t now) {
   for (int i = 0; i < 3; i++)
     if (btn[i].down && !btn[i].fired && now - btn[i].t0 >= HOLD_MS) { btn[i].fired = 1; onHold(i); }
   advance(dt);
+  idle(dt);
   render();
 }
 
@@ -916,12 +919,13 @@ int sb_get(int what) {
   return 0;
 }
 
-void sb_tap(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; stir(now); onTap(id); } }
-void sb_hold(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; stir(now); onHold(id); } }
+void sb_tap(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; stir(now); if (!wakes()) onTap(id); } }
+void sb_hold(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; stir(now); if (!wakes()) onHold(id); } }
 
 const char *sb_button_label(int id) {
   bool bar = id == SB_BAR;
   if (id < 0 || id > 2) return "";
+  if (saverOn) return "Wake up";
   if (menu) return bar ? "Choose" : id == SB_LEFT ? "Previous" : "Next";
   if (tossing) return "Go on";
   if (g.over) return bar ? "New game" : "";
@@ -967,7 +971,36 @@ int sb_opt_value(int k, int i) { return optAt(k) && i >= 0 && i < optAt(k)->n ? 
 int sb_opt_is_switch(int k) { return optAt(k) && optAt(k)->param == P_GOLDEN; }
 int sb_opt(int k) { return optAt(k) ? g.opt[k] : 0; }
 void sb_set_opt(int k, int i) { if (optAt(k)) setOption(k, i); }
-void sb_set_brightness(int i) { if (i >= 0 && i < 4) { g.bright = (uint8_t)i; touch(); } }
+void sb_set_brightness(int i) { if (i >= 0 && i < 4) { g.bright = (uint8_t)i; changes++; } }
+
+int sb_saver_count(void) { return saver::COUNT; }
+const char *sb_saver_name(int i) { return saver::name(i); }
+int sb_saver(void) { return saverSet.which; }
+void sb_set_saver(int i) {
+  if (i < 0 || i >= saver::COUNT) return;
+  saverSet.which = (uint8_t)i; changes++; idleMs = 0;
+  if (saverOn) { saverOn = false; showSaver(); }       // it changes over at once
+}
+int sb_saver_wait(void) { return saverSet.wait; }
+void sb_set_saver_wait(int i) { if (i >= 0 && i < 4) { saverSet.wait = (uint8_t)i; changes++; } }
+int sb_units(void) { return saverSet.units; }
+void sb_set_units(int u) { if (u >= 0 && u < 4) { saverSet.units = (uint8_t)u; changes++; } }
+void sb_show_saver(void) { showSaver(); }
+int sb_saver_on(void) { return saverOn; }
+
+// 0 is what a new scoreboard has: the mix after 5 minutes, 12 hours and Fahrenheit
+uint32_t sb_saver_settings(void) { return saverSet.which | (uint32_t)((saverSet.wait + 3) & 3) << 8 | (uint32_t)saverSet.units << 10; }
+void sb_load_saver_settings(uint32_t v) {
+  saverSet.which = (v & 255) < saver::COUNT ? (uint8_t)(v & 255) : (uint8_t)saver::MIX;   // saved by a firmware that had more
+  saverSet.wait = (uint8_t)(((v >> 8) + 1) & 3); saverSet.units = (uint8_t)(v >> 10 & 3);
+}
+
+void sb_set_online(int on) { online = on; if (!on) hasTime = hasSky = false; }
+void sb_set_time(uint32_t local_s) { hasTime = true; timeBase = local_s; timeAt = nowMs; }
+void sb_set_weather(int temp, int high, int low, int code, int day) {
+  hasSky = true; skyAt = nowMs; skyTemp = temp; skyHigh = high; skyLow = low; skyCode = code; night = !day;
+}
+
 int sb_colors(void) { return g.colors; }
 int sb_color_sets(void) { return SET_COUNT; }
 void sb_set_colors(int i) { if (i >= 0 && i < SET_COUNT) { g.colors = (uint8_t)i; touch(); } }

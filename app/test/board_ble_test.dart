@@ -36,6 +36,12 @@ void main() {
     expect(status.wireless?.buttons[4].role, ButtonRole.off);
     expect(status.wireless?.buttons[0].address, '3F2A');
 
+    expect(status.saver?.chosen, 0);
+    expect(SaverSettings.waits[status.saver!.wait], 5);
+    expect(status.saver?.hours24, isFalse);
+    expect(status.saver?.celsius, isFalse);
+    expect(status.saver?.on, isFalse);
+
     final BoardStatus padel = statusOf('status-padel.json');
     expect(padel.options.last.isSwitch, isTrue);
     expect(padel.options.last.text(0), 'On');
@@ -55,6 +61,48 @@ void main() {
     expect(sports, hasLength(35));
     expect(sports.first.name, 'Table tennis');
     expect(sports.every((Sport s) => s.note.isNotEmpty && s.group.isNotEmpty), isTrue);
+  });
+
+  test('the screen savers and the network come along with the sports', () async {
+    final BoardBle board = BoardBle(FakeBoard());
+    final Future<BoardNetwork> network = board.networks.first;
+    await board.sports();
+    expect(board.savers.take(3), <String>['Mix', 'None', 'Screen off']);
+    expect(board.savers.last, 'Weather');
+    expect((await network).state, NetworkState.works);
+    expect((await network).name, 'Corner "Bar"');
+    expect((await network).place, 'Lisbon');
+    await board.sports(); // asked for again, they are not there twice
+    expect(board.savers.toSet(), hasLength(board.savers.length));
+
+    final BoardBle old = BoardBle(FakeBoard(hasSavers: false));
+    expect(await old.sports(), hasLength(35));
+    expect(old.savers, isEmpty);
+    expect((await old.status()).saver, isNull);
+  });
+
+  test('screen saver, network and place are sent as the firmware expects them', () async {
+    final FakeBoard fake = FakeBoard();
+    final BoardBle board = BoardBle(fake);
+    await board.setSaver(4);
+    await board.setSaverWait(3);
+    await board.setUnits(hours24: true, celsius: false);
+    await board.setUnits(hours24: false, celsius: true);
+    await board.showSaver();
+    await board.setNetwork('Ab', 'xyz');
+    await board.setNetwork('', '');
+    await board.setPlace('Rio', -22.91, 178.004);
+    expect(fake.commands, <String>[
+      'V 4', 'D 3', 'F 1', 'F 2', 'A', //
+      'Y 78 2 65 98 120 121 122', 'Y 78 0',
+      'Y 80 ${-2291 & 0xFF} ${(-2291 >> 8) & 0xFF} ${17800 & 0xFF} ${17800 >> 8} 82 105 111',
+    ]);
+    // a long name is cut between two letters, never inside one
+    fake.commands.clear();
+    await board.setPlace('é' * 20, 0, 0);
+    expect(fake.commands.single.split(' '), hasLength(1 + 1 + 4 + 32));
+    expect(() => board.setNetwork('n' * 33, ''), throwsA(isA<BoardException>()));
+    expect(() => board.setNetwork('n', 'p' * 65), throwsA(isA<BoardException>()));
   });
 
   test('buttons and settings are sent as the firmware expects them', () async {

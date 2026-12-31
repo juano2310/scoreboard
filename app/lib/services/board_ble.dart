@@ -144,6 +144,73 @@ class Wireless {
   }
 }
 
+/// The screen saver, as it is set.
+class SaverSettings {
+  const SaverSettings({
+    required this.chosen,
+    required this.wait,
+    required this.hours24,
+    required this.celsius,
+    required this.on,
+  });
+
+  /// Which of [BoardBle.savers].
+  final int chosen;
+
+  /// Which of [waits].
+  final int wait;
+  final bool hours24;
+  final bool celsius;
+
+  /// It is on the display right now.
+  final bool on;
+
+  /// Minutes without a press until it starts, as the firmware numbers them.
+  static const List<int> waits = <int>[1, 5, 10, 30];
+
+  /// Null for a firmware that has no screen savers.
+  static SaverSettings? fromJson(Object? json) {
+    if (json is! List<Object?> || json.length < 4 || json.any((Object? v) => v is! int)) {
+      return null;
+    }
+    final List<int> v = json.cast<int>();
+    return SaverSettings(chosen: v[0], wait: v[1], hours24: v[2] & 1 != 0, celsius: v[2] & 2 != 0, on: v[3] == 1);
+  }
+}
+
+/// How the scoreboard gets on with Wi-Fi. The same numbers as NET_OFF and so on in the firmware.
+enum NetworkState {
+  off('Not set up'),
+  busy('Connecting'),
+  works('Works'),
+  notFound('Not found'),
+  refused('Could not join'),
+  noAnswer('No answer'),
+  noPlace('No place yet');
+
+  const NetworkState(this.label);
+
+  final String label;
+}
+
+/// The network the scoreboard gets the time and the weather from. It never tells the password.
+class BoardNetwork {
+  const BoardNetwork({required this.state, required this.name, required this.place});
+
+  final NetworkState state;
+  final String name;
+  final String place;
+
+  static BoardNetwork fromJson(Map<String, Object?> json) {
+    final int s = _int(json, 's');
+    return BoardNetwork(
+      state: s >= 0 && s < NetworkState.values.length ? NetworkState.values[s] : NetworkState.off,
+      name: (json['n'] as String?) ?? '',
+      place: (json['p'] as String?) ?? '',
+    );
+  }
+}
+
 class Sport {
   const Sport({required this.index, required this.name, required this.group, required this.note});
 
@@ -172,6 +239,7 @@ class BoardStatus {
     required this.options,
     required this.palette,
     this.wireless,
+    this.saver,
   });
 
   final String board;
@@ -196,6 +264,9 @@ class BoardStatus {
   /// Null when no Zigbee board is connected.
   final Wireless? wireless;
 
+  /// Null when the firmware is too old for screen savers.
+  final SaverSettings? saver;
+
   /// The colour sets to choose from.
   final List<TeamColors> palette;
 
@@ -212,6 +283,7 @@ class BoardStatus {
 
   static BoardStatus fromJson(Map<String, Object?> json) => BoardStatus(
         wireless: json['zb'] is Map<String, Object?> ? Wireless.fromJson(json['zb']! as Map<String, Object?>) : null,
+        saver: SaverSettings.fromJson(json['sv']),
         board: (json['board'] as String?) ?? '',
         version: (json['version'] as String?) ?? '',
         sport: _int(json, 'sport'),
@@ -273,6 +345,9 @@ class BoardBle {
 
   final StreamController<Map<String, Object?>> _events = StreamController<Map<String, Object?>>.broadcast();
   final StreamController<LedPicture> _pictures = StreamController<LedPicture>.broadcast();
+
+  /// The names of the screen savers. They come along with the [sports].
+  final List<String> savers = <String>[];
   final PictureAssembler _assembler = PictureAssembler();
   late final StreamSubscription<Uint8List> _incoming;
   late final StreamSubscription<Uint8List> _painted;
@@ -285,6 +360,12 @@ class BoardBle {
   Stream<void> get changes => _events.stream
       .handleError((Object _) {})
       .where((Map<String, Object?> e) => e['t'] == 'st');
+
+  /// The network, when it is asked for with the [sports] and each time it changes.
+  Stream<BoardNetwork> get networks => _events.stream
+      .handleError((Object _) {})
+      .where((Map<String, Object?> e) => e['t'] == 'net')
+      .map(BoardNetwork.fromJson);
 
   void _received(Uint8List value) {
     if (_events.isClosed) {
@@ -356,6 +437,39 @@ class BoardBle {
   Future<void> setColors(int choice) => _command('C', <int>[choice]);
   Future<void> setBrightness(int level) => _command('L', <int>[level]);
 
+  Future<void> setSaver(int choice) => _command('V', <int>[choice]);
+  Future<void> setSaverWait(int choice) => _command('D', <int>[choice]);
+  Future<void> setUnits({required bool hours24, required bool celsius}) =>
+      _command('F', <int>[(hours24 ? 1 : 0) + (celsius ? 2 : 0)]);
+  Future<void> showSaver() => _command('A');
+
+  /// The most the firmware keeps, in bytes.
+  static const int longestNetwork = 32;
+  static const int longestPassword = 64;
+  static const int longestPlace = 32;
+
+  /// Gives the scoreboard a Wi-Fi network. An empty [name] makes it forget the one it has.
+  Future<void> setNetwork(String name, String password) {
+    final List<int> ssid = utf8.encode(name);
+    final List<int> secret = utf8.encode(password);
+    if (ssid.length > longestNetwork || secret.length > longestPassword) {
+      throw const BoardException('The name or the password is too long for a Wi-Fi network.');
+    }
+    return _command('Y', <int>['N'.codeUnitAt(0), ssid.length, ...ssid, ...secret]);
+  }
+
+  /// Where the weather is for. A hundredth of a degree is about a kilometre.
+  Future<void> setPlace(String name, double latitude, double longitude) {
+    final ByteData at = ByteData(4)
+      ..setInt16(0, (latitude * 100).round(), Endian.little)
+      ..setInt16(2, (longitude * 100).round(), Endian.little);
+    String short = name;
+    while (utf8.encode(short).length > longestPlace) {
+      short = String.fromCharCodes(short.runes.toList()..removeLast());
+    }
+    return _command('Y', <int>['P'.codeUnitAt(0), ...at.buffer.asUint8List(), ...utf8.encode(short)]);
+  }
+
   /// Lets a new wireless button join for [seconds], 0 stops.
   Future<void> letButtonIn(int seconds) => _command('Z', <int>['J'.codeUnitAt(0), seconds]);
   Future<void> setButtonRole(int button, ButtonRole role) =>
@@ -379,6 +493,8 @@ class BoardBle {
             group: (e['g'] as String?) ?? '',
             note: (e['d'] as String?) ?? '',
           ));
+        } else if (e['t'] == 'sv' && _int(e, 'i') == savers.length) {
+          savers.add((e['n'] as String?) ?? '');
         } else if (e['t'] == 'sports' && !done.isCompleted) {
           done.complete();
         }
@@ -390,6 +506,7 @@ class BoardBle {
       },
     );
     done.future.ignore();
+    savers.clear();
     try {
       await _command('P');
       await done.future.timeout(

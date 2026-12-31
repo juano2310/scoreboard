@@ -66,6 +66,27 @@ int sb_inks(void);                                    // how many colours the se
 uint32_t sb_ink(int i);                               // 0xRRGGBB
 void sb_swap_sides(void);
 
+// ---- screen saver: what the display shows while nobody plays. It starts by itself after a while without
+// a press, never while a clock runs, and only after an hour in an unfinished game. A press ends it and does
+// nothing else; the score is still there.
+int sb_saver_count(void);
+const char *sb_saver_name(int i);
+int sb_saver(void);                                   // the chosen one
+void sb_set_saver(int i);
+int sb_saver_wait(void);                              // 0 to 3: 1, 5, 10 or 30 minutes
+void sb_set_saver_wait(int i);
+int sb_units(void);                                   // 1: 24 hours, plus 2: Celsius
+void sb_set_units(int u);
+void sb_show_saver(void);                             // right now
+int sb_saver_on(void);
+uint32_t sb_saver_settings(void);                     // the choices above as one number, to be saved
+void sb_load_saver_settings(uint32_t v);
+
+// ---- what only a network knows, for the savers that show it
+void sb_set_online(int on);                           // a network was set up
+void sb_set_time(uint32_t local_s);                   // local time, in seconds since 1970
+void sb_set_weather(int temp, int high, int low, int code, int day);   // tenths of a degree Celsius, the WMO's code
+
 // ---- something that covers the game for a moment
 enum { SB_NOTE_NONE = 0, SB_NOTE_CODE, SB_NOTE_UPDATE, SB_NOTE_JOIN, SB_NOTE_ADDED };
 // value: the six digits of a pairing code, percent done, seconds a wireless button has left to join, or

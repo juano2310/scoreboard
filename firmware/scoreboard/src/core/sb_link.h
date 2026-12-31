@@ -11,6 +11,12 @@ int sb_link_status(char *out, int cap, const char *board, const char *version, i
 // One sport as JSON, no longer than longest: its note is left out first.
 int sb_link_sport(int i, char *out, int cap, int longest);
 
+// One screen saver as JSON.
+int sb_link_saver(int i, char *out, int cap);
+
+// The network as JSON: the state (NET_ in net.h), its name, and the place the weather is for.
+int sb_link_net(char *out, int cap, int state, const char *ssid, const char *place);
+
 // Runs a command. Returns 1 if it is one of these:
 //   'T' button            a short press: 0 left, 1 bar, 2 right
 //   'H' button            a long press
@@ -21,4 +27,8 @@ int sb_link_sport(int i, char *out, int cap, int longest);
 //   'W'                   swap sides
 //   'C' set               colours
 //   'L' 0..3              brightness
+//   'V' saver             choose a screen saver
+//   'D' 0..3              when it starts, see sb_saver_wait
+//   'F' 0..3              how time and temperature are written, see sb_units
+//   'A'                   show the screen saver now
 int sb_link_run(const uint8_t *command, int n, uint32_t now_ms);

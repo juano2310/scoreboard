@@ -18,6 +18,7 @@ By [Risso Design](https://rissodesign.com/).
 | Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7) and is released by GitHub Actions. Runs on the driver board and lights the LED panel (December 2026). **The buttons are not yet tested** |
 | App (Flutter) | Written: live display, the three buttons, sports, settings and firmware updates over Bluetooth. **Not yet tried on the board** |
 | Wireless buttons | Firmware for an ESP32-C6 with Zigbee, written for Sonoff SNZB-01 buttons. Compiles, and its tests pass on a PC. **Not yet tried on a board or with a button** |
+| Screen savers | Written, and tested on a PC. **Not yet tried on the board, and neither is its Wi-Fi** |
 | Web site | Built. A 3D scoreboard made from the CAD parts, its display lit by the rules core running as WebAssembly |
 | Case | Modelled and checked for collisions in CAD, both ways up. A first body was printed in December 2026: its square side ribs sagged, so the ribs now have 45 degree sides. **The new body is not yet printed** |
 | Button board | Laid out, DRC clean. First boards ordered in December 2026, black mask. **Not yet tested** |
@@ -36,8 +37,8 @@ from the socket to the driver board (20 cm should cover it).
 
 In the menu the side buttons move, the bar chooses, and holding the bar leaves. The menu has: next
 half or quarter, game, sport, the sport's own options (points, best of, minutes), swap sides, colours
-(12 pairs) and brightness. The game is saved two seconds after every change, so a power cut does not
-lose the score.
+(12 pairs), brightness and the screen saver. The game is saved two seconds after every change, so a
+power cut does not lose the score.
 
 GAME in the menu opens two choices: **START NEW** starts again from zero, and **COIN TOSS** spins a coin
 with a face for each team. Before the first point the winner also gets the serve, in the sports that
@@ -48,6 +49,35 @@ chooser: the first press shows the most common value, each further press the nex
 score counts after a second and a half without a press.
 
 ![Six moments on the display: table tennis, tennis, soccer, basketball, a chess clock and baseball](docs/img/display.png)
+
+## The screen saver
+
+After five minutes without a press the display starts to play by itself, or goes dark if you prefer. It never does while a clock runs,
+and an unfinished game stays for an hour. Any button brings the game back, score and all, and that
+press does nothing else. That goes for the three on the scoreboard and for the wireless ones.
+
+![Nine screen savers: balls, Pong, fireworks, fish, the game of life, stars, the clock, and the weather twice](docs/img/savers.png)
+
+| Saver | What it shows |
+|---|---|
+| Mix | All of them in turn, 40 seconds each, with the clock and the weather in between. This is the one a new scoreboard has |
+| Balls | A basketball, a soccer ball and a tennis ball that bounce and bump into each other |
+| Pong | Plays against itself in the colours of the two teams. The score is the time, once that is known |
+| Fireworks, Fish, Life, Stars | Rockets, an aquarium, Conway's game of life, a flight through the stars |
+| Clock | The time and the date |
+| Weather | The weather now, the temperature, and the highest and lowest of the day |
+| Screen off | Nothing: every lamp is off until the next press |
+| None | The game stays on the display |
+
+Choose one in the menu under SAVER, or in the app. The app also sets how long it waits (1, 5, 10 or 30 minutes),
+12 or 24 hours, and Fahrenheit or Celsius.
+
+**The clock and the weather need Wi-Fi**, the others do not. In the app, open Settings > Wi-Fi and place, type in
+the name and the password of a 2.4 GHz network, and look for your town. Every half hour the scoreboard joins
+the network for a few seconds, asks [Open-Meteo](https://open-meteo.com/) for both, and switches Wi-Fi off again.
+Only the place is sent there, rounded to about a kilometre. The password goes from the app to the scoreboard over the paired
+Bluetooth link and is stored on the board, not encrypted; nothing reads it back. Weather older than three hours is
+not shown.
 
 ## The sports
 
@@ -69,7 +99,7 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 | Folder | What |
 |---|---|
 | `app` | The phone and web app, in Flutter |
-| `firmware/scoreboard` | The Arduino sketch. `src/core` is the rules, the menu and the 64 x 32 picture, with no hardware in it. `ble.cpp` is the link to the app |
+| `firmware/scoreboard` | The Arduino sketch. `src/core` is the rules, the menu and the 64 x 32 picture, with no hardware in it. `ble.cpp` is the link to the app, `net.cpp` gets the time and the weather |
 | `firmware/zigbee` | The sketch for the optional Zigbee board, an ESP32-C6 SuperMini |
 | `firmware/test` | The tests of the rules, the messages to the app and the Zigbee board. `sh firmware/test/run.sh` |
 | `firmware/tools` | Builds the core as WebAssembly, makes the fonts, turns test pictures into PNG |
@@ -265,13 +295,14 @@ sh firmware/test/run.sh
 ## The app
 
 `app/` is one Flutter app for Android, iOS and the browser: <https://juano2310.github.io/scoreboard/app/>.
-It talks to the scoreboard over Bluetooth, so neither needs a network, except to download new firmware.
+It talks to the scoreboard over Bluetooth, so neither needs a network, except to download new firmware and for
+the [clock and the weather](#the-screen-saver).
 
 | Screen | What it does |
 |---|---|
 | Remote | Shows the display lamp by lamp, with the three buttons under it. Tap to score, hold to undo. Each button says what it does at that moment |
 | Sports | All the sports the scoreboard knows. The list comes from the scoreboard, so new firmware brings new sports without a new app |
-| Settings | The sport's options, swap sides, end the period, new game, brightness and colours, and the wireless buttons |
+| Settings | The sport's options, swap sides, end the period, new game, brightness and colours, the screen saver with its Wi-Fi, and the wireless buttons |
 | Firmware | Installs the latest release over Bluetooth |
 
 The first time a phone connects, the scoreboard shows six digits to type in. One phone can be connected
@@ -293,8 +324,8 @@ flutter run
 ```
 
 `flutter test` checks the app against messages and pictures the firmware itself wrote:
-`firmware/test/run.sh` builds `/tmp/sb_test`, and `/tmp/sb_test --app app/test/samples` writes them again
-after a change to `sb_link.cpp` or `sb_pack`. The messages are described at the top of
+`firmware/test/run.sh` builds `/tmp/sb_test` and `/tmp/saver_test`, and both write them again with
+`--app app/test/samples` after a change to `sb_link.cpp` or `sb_pack`. The messages are described at the top of
 `firmware/scoreboard/ble.cpp`.
 
 ## Releases
@@ -330,6 +361,9 @@ once with `npm i three@0.170.0 esbuild` and
 ## Credits
 
 The 3D view uses [three.js](https://threejs.org/) (MIT).
+
+The weather is from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use), and the list of
+towns comes from there too, made from GeoNames.
 
 The display fonts are the public-domain X11 "misc-fixed" 5x7 and 4x6. The site is set in Archivo
 and JetBrains Mono (SIL Open Font License, `site/fonts/OFL.txt`). The installer on the site is

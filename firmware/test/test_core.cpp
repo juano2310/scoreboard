@@ -258,7 +258,7 @@ static void menuPictures() {
       names.push_back(name);
       tap(SB_RIGHT);
     } while (menuLines() != first && names.size() < 20);
-    CHECK((int)names.size() == 5 + sb_opt_count() + sb_can_next_period() + (strcmp(sb_sport_name(i), "Countdown") != 0));
+    CHECK((int)names.size() == 6 + sb_opt_count() + sb_can_next_period() + (strcmp(sb_sport_name(i), "Countdown") != 0));
   }
 
   // every choice of every option looks different, and pressing the bar goes through all of them
@@ -373,7 +373,7 @@ static void remote() {
   // "add button" is in the menu only with a Zigbee board
   for (int on = 0; on < 2; on++) {
     start("Table tennis"); sb_set_wireless(on); hold(SB_BAR);
-    for (int i = 0; i < 7; i++) tap(SB_RIGHT);             // game, sport, best of, points, sides, colours, bright, then this
+    for (int i = 0; i < 8; i++) tap(SB_RIGHT);             // game, sport, best of, points, sides, colours, bright, saver, then this
     tap(SB_BAR); EQ(G(SB_G_MENU), 0); EQ(sb_wants_button(), on); EQ(sb_wants_button(), 0);
   }
   sb_set_wireless(0);
@@ -414,7 +414,7 @@ static void pictures(const char *d) {
   start("Countdown"); tap(SB_BAR); run(83000); settle(); dump(d, "countdown");
   start("Table tennis"); hold(SB_BAR); tap(SB_RIGHT); tap(SB_BAR); taps(SB_RIGHT, 7); settle(); dump(d, "menu-sport");
   start("Table tennis"); hold(SB_BAR); settle(); dump(d, "menu"); tap(SB_RIGHT); settle(); dump(d, "menu-current-sport");
-  static const char *const ITEM[] = {"best-of", "points", "sides", "colors", "bright", "button", "exit"};
+  static const char *const ITEM[] = {"best-of", "points", "sides", "colors", "bright", "saver", "button", "exit"};
   sb_set_wireless(1); start("Table tennis"); hold(SB_BAR); tap(SB_RIGHT);
   for (const char *i : ITEM) { tap(SB_RIGHT); settle(); dump(d, (std::string("menu-") + i).c_str()); }
   sb_set_wireless(0);

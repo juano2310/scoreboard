@@ -7,6 +7,7 @@
 //   - wireless buttons         an ESP32-C6 with firmware/zigbee on the same four wires, address 0x42
 //   - saving the game          Preferences, so a power cut does not lose the score
 //   - the app                  Bluetooth: remote control and firmware updates, see ble.cpp
+//   - time and weather         Wi-Fi, optional, for the screen savers, see net.cpp
 //
 // Arduino IDE: board "ESP32S3 Dev Module", USB CDC On Boot "Enabled", Flash Size 16MB or larger,
 // PSRAM "OPI PSRAM", Partition Scheme "16M Flash (3MB APP/9.9MB FATFS)". Libraries: "ESP32 HUB75
@@ -21,6 +22,7 @@
 #include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
 #include "ble.h"
 #include "board_id.h"
+#include "net.h"
 #include "src/core/sb_core.h"
 #include "src/core/sb_link.h"
 #include "updater.h"
@@ -54,6 +56,7 @@ bool buttonsFound = false;
 uint8_t stable = 0, last = 0, same = 0;
 uint32_t savedChanges = 0, changedAt = 0, serialUp[3] = {0, 0, 0};
 int shownBrightness = -1;
+uint32_t savedSaver = 0;
 
 // 1 bit per button: bit 0 left, bit 1 bar, bit 2 right. Either switch under the bar is the bar.
 bool readButtons(uint8_t &out) {
@@ -127,6 +130,7 @@ void save() {
   uint8_t buf[160];
   int n = sb_save(buf, sizeof buf);
   if (n > 0) prefs.putBytes("game", buf, n);
+  if (sb_saver_settings() != savedSaver) prefs.putUInt("saver", savedSaver = sb_saver_settings());
   savedChanges = sb_changes(); changedAt = 0;
 }
 
@@ -149,11 +153,12 @@ void showNotes(uint32_t now) {
 // The app shows this same picture, and names its buttons after the state of the game.
 void tellApp() {
   static uint8_t packed[SB_PACK_MAX];
-  static char json[512], zb[160];
+  static char json[512], zb[160], network[160];
   if (!ble::connected()) return;
   ble::setPicture(packed, sb_pack(packed, sizeof packed));
   wireless::json(zb, sizeof zb);
   if (sb_link_status(json, sizeof json, BOARD_ID, FW_VERSION, buttonsFound, zb)) ble::setStatus(json);
+  if (net::json(network, sizeof network)) ble::setNet(network);
 }
 
 // The sounds are decided by the core; the driver board's codec is not wired up here yet.
@@ -179,7 +184,10 @@ void setup() {
   uint8_t buf[160];
   size_t n = prefs.getBytes("game", buf, sizeof buf);
   if (n) sb_load(buf, (int)n);
+  savedSaver = prefs.getUInt("saver", 0);
+  sb_load_saver_settings(savedSaver);
   savedChanges = sb_changes();
+  net::begin();
   ble::begin();
 }
 
@@ -196,9 +204,11 @@ void loop() {
     ble::Command c;
     while (ble::next(c)) {
       if (c.bytes[0] == 'Z') runWireless(c.bytes, c.n);
+      else if (c.bytes[0] == 'Y') net::run(c.bytes, c.n);
       else sb_link_run(c.bytes, c.n, now);
     }
   }
+  net::poll(now, updating || ble::pairingCode() >= 0);
   if (now >= nextFrame) {
     nextFrame = now + 20;                              // 50 pictures a second
     showNotes(now);

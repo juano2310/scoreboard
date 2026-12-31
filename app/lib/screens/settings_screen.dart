@@ -5,6 +5,7 @@ import '../services/board_ble.dart';
 import '../theme/rd_theme.dart';
 import '../widgets/firmware_section.dart';
 import '../widgets/rd_widgets.dart';
+import '../widgets/saver_section.dart';
 import '../widgets/wireless_section.dart';
 
 /// What the scoreboard's own menu has, the firmware, and the connection.
@@ -53,6 +54,7 @@ class SettingsScreen extends StatelessWidget {
         }
         final bool free = !controller.updating;
         final Wireless? wireless = status.wireless;
+        final SaverSettings? saver = status.saver;
         return RdPage(
           top: RdTopBar(left: RdAction(label: 'Back', onTap: () => Navigator.of(context).pop())),
           children: <Widget>[
@@ -97,6 +99,7 @@ class SettingsScreen extends StatelessWidget {
                 chosen: status.colors,
                 onChosen: free ? (int i) => controller.play((BoardBle b) => b.setColors(i)) : null,
               ),
+            if (saver != null && controller.savers.isNotEmpty) SaverSection(controller: controller, saver: saver),
             if (wireless != null) WirelessSection(controller: controller, wireless: wireless),
             FirmwareSection(controller: controller, status: status),
             RdSection('Connection', trailing: status.hasButtons ? 'Buttons found' : 'No buttons found'),
