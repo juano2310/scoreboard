@@ -15,6 +15,12 @@ piece = cov.intersect(sc.box(-13, 13, sc.Y_CH - sc.CH_WALL - sc.SOCK_LEN - 1, sc
 piece = piece.rotate((0, 0, 0), (1, 0, 0), -90).translate((0, -(sc.CH_TOP + 5) / 2, sc.D))
 cq.exporters.export(piece, "out/fit_test_usb_socket.stl", tolerance=0.03, angularTolerance=0.15)
 
+# pocket of the ESP32-C6 with its cable tie bar, plate face down
+x, _, z = sc.zigbee_board_place()
+piece = cov.intersect(sc.box(x - 15, sc.ZB_POST_X - 0.5, sc.DB - 9.5, sc.D + 1, sc.B + 4.6, z + sc.ZB_TALL_Z + 2))
+piece = piece.rotate((0, 0, 0), (1, 0, 0), -90).translate((-x, -z - 10, sc.D))
+cq.exporters.export(piece, "out/fit_test_esp32_c6_pocket.stl", tolerance=0.03, angularTolerance=0.15)
+
 # wall keyhole with its pocket, cut from the real cover, plate face down
 piece = cov.intersect(sc.box(sc.KEY_X[1] - 12, sc.KEY_X[1] + 12, sc.DB - 10, sc.D + 1,
                              sc.KEY_Z - 12, sc.KEY_Z + sc.KEY_TRAVEL + 12))

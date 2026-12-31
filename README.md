@@ -92,7 +92,7 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 | 7 | M3 x 6 button-head screw | 6 button pins, 1 socket clamp |
 | 6 | M3 washer, 7 mm across, 0.5 mm thick | Under the button pin screws |
 | 1 | 1/4"-20 heat-set insert | Tripod thread, 8.0 mm hole |
-| 1 | ESP32-C6 SuperMini | Optional, for wireless buttons. Also `zigbee_clip.stl`, one more pin header, four wires with 2.54 mm sockets, one more M3 x 6 screw and a thin cable tie. See [Wireless buttons](#wireless-buttons) |
+| 1 | ESP32-C6 SuperMini | Optional, for wireless buttons. Also one more pin header, four wires with 2.54 mm sockets and a cable tie up to 3.5 mm wide. See [Wireless buttons](#wireless-buttons) |
 | 4 | Clear silicone push-in "tusk" feet, 5 mm size | 8.5 mm head, 3 mm thick, 7.5 mm barbed stem. The ones on the screw dispenser and Tap Deck |
 
 ## The case
@@ -110,11 +110,10 @@ the way back, flush with the floor of the groove. A longer one sits further out.
 | File in `hardware/case/out` | How to print |
 |---|---|
 | `body.stl` | Front face on the bed, no supports. 264.8 x 147.8 x 43 mm |
-| `back_cover.stl` | Outside face on the bed, no supports |
+| `back_cover.stl` | Outside face on the bed, no supports. With a pocket for the optional ESP32-C6 |
 | `round_button_x2.stl` | Print 2, top face on the bed |
 | `bar_button.stl` | Top face on the bed |
-| `zigbee_clip.stl` | Optional, holds the ESP32-C6 for wireless buttons. Standing as it is, no supports, about 20 minutes |
-| `fit_test_*.stl` | Small pieces to try the switch, the tripod insert, the USB socket, a wall screw, and the side ribs with two feet first |
+| `fit_test_*.stl` | Small pieces to try the switch, the tripod insert, the USB socket, the ESP32-C6, a wall screw, and the side ribs with two feet first |
 | `scoreboard_assembly.step` | The whole thing, for CAD |
 
 The side ribs run parallel to the layers, so their grooves have 45 degree sides and print without
@@ -198,21 +197,20 @@ the whole Zigbee network, so no hub and no Wi-Fi is needed.
    are the same four lines, so either board works on either header. Without the button board, the four
    wires can go straight from the driver board to the ESP32-C6. Button board v2 has no headers: solder the
    ESP32-C6 to its four spare pads.
-4. Clip it to the back plate, as below.
+4. Slide it into the back plate, as below.
 5. On the scoreboard, hold the bar for the menu and choose ADD BUTTON, or use the app. The display counts
    down from 60.
 6. Hold the reset button of the Zigbee button for 5 seconds until its light flashes. On a Sonoff SNZB-01
    it is under the back cover. The display says which button it is now.
 
-![The clip on the back plate, just below the driver board's GPIO connector](docs/img/zigbee-clip.png)
+![The pocket on the inside of the back plate, and which of the two to use](docs/img/zigbee-pocket.png)
 
-**The clip.** `zigbee_clip.stl` slides onto the rib of the back plate that ends up below the driver board:
-seen from inside with the plate the way it will be fitted, the outer one of the lower ribs on the driver
-board's side. All the ribs are the same, so it fits a plate that is printed already, and either way up. Fix
-it with an M3 x 6 screw from the side. The board drops in from above, USB up, components towards the plate
-and without pin headers. Boards from 22.5 to 27 mm long and 18 mm wide fit. Make the wires about 200 mm
+**The pocket.** The back plate has two on the inside, one for each way up. Use the one below the driver
+board: it is open at the top. The ESP32-C6 slides in from above, USB up, components towards the plate and
+without pin headers. Boards from 22.5 to 27 mm long and 18 mm wide fit, and small ribs hold them.
+`fit_test_esp32_c6_pocket.stl` tries yours before the whole plate is printed. Make the wires about 200 mm
 long, so the plate can be opened and laid down, lead them from J2 over the rib next to it, and tie them to
-the tab: the tie takes the pull, not the solder joints.
+the bar beside the pocket: the tie takes the pull, not the solder joints.
 
 The first one is the left button, the second the right one, the third the bar. The app changes that, shows
 the batteries and removes buttons.

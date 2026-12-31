@@ -155,11 +155,12 @@ DRV_W, DRV_H = 50.0, 42.0
 DRV_Y = 21.0                   # its back face: about 22 mm of room behind it
 DRV_GPIO_X = DRV_X1 - 39.8     # the 4-pin GPIO connector, on the lower edge, opening down
 
-# Zigbee board (optional): an ESP32-C6 SuperMini in a clip that slides onto the rib of a panel clamp
-# post of the back cover, just below the GPIO connector. Every post is the same, so it fits a cover that
-# is printed already, and with the cover turned it goes on the post that is then in that place.
-# The board stands in it with its antenna down and USB up, components towards the cover, and drops in
-# from above, so its length does not matter: sellers give 22.5 to 27 mm. Without pin headers.
+# Zigbee board (optional): an ESP32-C6 SuperMini in a pocket on the inside of the back cover, against the
+# rib of a panel clamp post, just below the driver board. There are two pockets, one for each way up the
+# cover fits: the one below the driver board is the one to use, its open end is up.
+# The board slides in from above, antenna down and USB up, components towards the cover, so its length does
+# not matter: sellers give 22.5 to 27 mm. Without pin headers. The cover prints lying on its outside, so the
+# lips that hold the board have a 45 degree underside.
 ZB_POST_X = 100.0
 ZB_W = 18.0                    # board width
 ZB_W_CLR = 0.4                 # play in the width, taken up by the crush ribs
@@ -167,10 +168,9 @@ ZB_T_MAX = 1.8                 # groove for the board's edges: boards of 1.0 to 
 ZB_CRUSH = 0.35                # height of the crush ribs
 ZB_LIP = 1.0                   # how far the lips reach over the edges
 ZB_PARTS = 3.3                 # tallest part on the board: the USB-C socket
-ZB_WIRES_Z = 13.0              # the wall beside the soldered pins (19, 20, 3V3, GND) ends here, above the base
+ZB_WALL = 2.4                  # wall on the side of the wires; the other one joins the rib of the post
+ZB_WIRES_Z = 11.0              # the wall beside the soldered pins (19, 20, 3V3, GND) ends here, above the floor
 ZB_TALL_Z = 20.0               # the other wall
-ZB_RIB_CLR = 0.15              # per side, on the cover's rib
-ZB_SCREW_WALL = 3.5            # the M3 x 6 screw threads into this
 
 
 # ----------------------------------------------------------------------------
@@ -423,6 +423,11 @@ def make_cover():
     c = c.union(holder.edges("|Y").fillet(1.5))
     c = c.cut(_groove())
     c = c.cut(rrect_y(USB_X, USB_Z, Y_CH - CH_WALL - SOCK_LEN - 1, Y_CH + 0.01, USB_W, USB_H, SOCK_R))
+    # The floor of the groove prints as a bridge. For its first two layers the tunnel is as wide as the groove,
+    # so the edge below the socket is a straight line from wall to wall instead of a loop in mid-air.
+    g = _groove()
+    first = g.faces("<Y").wires().toPending().workplane().extrude(0.4)
+    c = c.cut(first.intersect(box(-20, 20, Y_CH - 0.4, Y_CH + 0.01, USB_Z - USB_H / 2, 60)))
     c = c.cut(cyl_z(USB_X, SOCK_SCREW_Y, USB_Z + USB_H / 2 - 0.5, tz1 + 1, PILOT_D / 2))
     # keyhole slots for hanging on a wall: one pair for each way up. The pair that is on top is
     # the one in use; its slots run up from the entry holes.
@@ -438,6 +443,10 @@ def make_cover():
             c = c.cut(cyl_y(kx, kz, DB - 1, D + 1, KEY_HEAD_D / 2))
             c = c.cut(box(kx - KEY_SLOT_W / 2, kx + KEY_SLOT_W / 2, DB - 1, D + 1, min(kz, ze), max(kz, ze)))
             c = c.cut(cyl_y(kx, ze, DB - 1, D + 1, KEY_SLOT_W / 2))
+
+    # pockets for the ESP32-C6, one for each way up
+    pocket = make_zigbee_pocket()
+    c = c.union(pocket).union(flip(pocket))
 
     # tab that fills the body's unused groove notch, on the edge opposite the groove
     t = 0.15
@@ -579,51 +588,41 @@ def flip(shape):
     return shape.rotate((0, 0, H / 2), (0, 1, H / 2), 180)
 
 
-def make_zigbee_clip():
-    """Clip for the ESP32-C6 SuperMini, in its place on the post. Prints standing, as it is here."""
-    z0 = B + 4.5 + 0.05                                    # rests on the post's flange
-    rib0, rib1, rib_top = ZB_POST_X - 1.2 - ZB_RIB_CLR, ZB_POST_X + 1.2 + ZB_RIB_CLR, B + 12.5 + 0.2
-    # board: components face the cover
-    yt = DB - ZB_PARTS - 0.7                               # component face of the board
-    ylip, yb = yt + 1.4, yt - ZB_T_MAX                     # outside of the lips, ledge behind the board
-    yf1 = yb - 1.6                                         # room for the solder joints, then the floor
-    yf0 = yf1 - 2.0
-    x1 = rib0 - 2.6                                        # pocket for the board: x0 to x1
-    x0 = x1 - ZB_W - ZB_W_CLR
-    c = box(x0 - 2.0, rib0 + 0.01, yf0, ylip, z0, z0 + ZB_TALL_Z)
-    c = c.cut(box(x0 + ZB_LIP, x1 - ZB_LIP, yf1, ylip + 1, z0 - 1, z0 + 40))            # open in front of the parts
-    c = c.cut(box(x0, x1, yb, yt, z0 + 1.6, z0 + 40))                                     # the board's grooves
-    c = c.cut(box(x0 - 3.0, x0 + ZB_LIP + 0.01, yf1, ylip + 1, z0 + ZB_WIRES_Z, z0 + 40))  # open beside the wires
-    # saddle over the cover's rib, with a screw from the side
-    ys0, ys1 = yf0 - 2.0, DB - 0.4
-    c = c.union(box(rib0 - 2.6, rib1 + ZB_SCREW_WALL, ys0, ys1, z0, rib_top + 2.4)
-                .cut(box(rib0 - 2.61, rib0 - 2.0, yb, yt, z0 + 1.6, z0 + 40)))
-    c = c.cut(box(rib0, rib1, ys0 - 1, ys1 + 1, z0 - 1, rib_top))
-    c = c.cut(box(x0, x1, yb, yt, z0 + 1.6, z0 + 40)).cut(box(x0 + ZB_LIP, x1 - ZB_LIP, yf1, ys1 + 1, z0 - 1, z0 + 40))
-    c = c.cut(cyl_x((ys0 + ys1) / 2, (z0 + rib_top) / 2, rib1 - 0.1, rib1 + ZB_SCREW_WALL + 1, PILOT_D / 2))
-    # crush ribs: two beside the board's edge, one behind each edge
-    for (y, z1) in ((yb + 0.5, ZB_WIRES_Z), (yt - 0.5, ZB_WIRES_Z)):
-        c = c.union(cq.Workplane("XY").polyline([(x0 - 0.1, y - 0.45), (x0 + ZB_CRUSH, y), (x0 - 0.1, y + 0.45)]).close()
-                    .extrude(z1 - 2.6).translate((0, 0, z0 + 1.6)))
-    for (x, z1) in ((x0 + 0.5, ZB_WIRES_Z), (x1 - 0.5, ZB_TALL_Z)):
-        c = c.union(cq.Workplane("XY").polyline([(x - 0.45, yb - 0.1), (x, yb + ZB_CRUSH), (x + 0.45, yb - 0.1)]).close()
-                    .extrude(z1 - 2.6).translate((0, 0, z0 + 1.6)))
-    # lead-ins: for the cover's rib from below, for the board from above
-    c = c.cut(cq.Workplane("XZ").polyline([(rib0 - 0.6, z0 - 0.01), (rib1 + 0.6, z0 - 0.01), (rib1, z0 + 0.9), (rib0, z0 + 0.9)]).close()
-              .extrude(-(ys1 - ys0 + 2)).translate((0, ys0 - 1, 0)))
-    for (xa, xb, z1) in ((x0, x0 + ZB_LIP + 0.01, z0 + ZB_WIRES_Z), (x1 - ZB_LIP - 0.01, x1, z0 + ZB_TALL_Z)):
-        c = c.cut(cq.Workplane("YZ").polyline([(yb - 0.6, z1 + 0.01), (yt + 0.6, z1 + 0.01), (yt, z1 - 0.9), (yb, z1 - 0.9)]).close()
-                  .extrude(xb - xa).translate((xa, 0, 0)))
-    # tab with two slots: a thin cable tie holds the wires, so they do not pull on their solder joints
-    tab = box(x0 - 11.0, x0 - 1.0, yf0, yf0 + 2.4, z0, z0 + ZB_WIRES_Z)
-    for x in (x0 - 9.4, x0 - 5.0):
-        tab = tab.cut(box(x, x + 1.8, yf0 - 1, yf0 + 4, z0 + 4.5, z0 + 8.5))
-    return c.union(tab)
+def make_zigbee_pocket():
+    """What the back cover gets for the ESP32-C6: floor, two walls with lips, and a bar for a cable tie."""
+    x, yt, z = zigbee_board_place()                        # yt: component face of the board
+    x0, x1 = x - ZB_W_CLR / 2, x + ZB_W + ZB_W_CLR / 2
+    yb = yt - ZB_T_MAX                                     # back of the groove for the board's edges
+    ylip = yb - ZB_LIP - 0.8                               # top of the lips
+    rib = ZB_POST_X - 1.2
+    y1 = DB + 0.01
+
+    def side(xw, s, out, top):
+        """One wall: a ledge under the board's edge, the groove, and the lip. s: towards the board."""
+        p = [(xw - s * out, y1), (xw + s * ZB_LIP, y1), (xw + s * ZB_LIP, yt), (xw, yt), (xw, yb),
+             (xw + s * ZB_LIP, yb - ZB_LIP), (xw + s * ZB_LIP, ylip), (xw - s * out, ylip)]
+        w = cq.Workplane("XY", origin=(0, 0, z - 0.01)).polyline(p).close().extrude(top + 0.01)
+        # crush ribs, so that no board rattles: one on the wall, one on the ledge
+        ym = (yt + yb) / 2 + 0.25
+        w = w.union(cq.Workplane("XY", origin=(0, 0, z)).polyline([(xw - s * 0.1, ym - 0.5), (xw + s * ZB_CRUSH, ym), (xw - s * 0.1, ym + 0.5)]).close().extrude(top - 2.5))
+        xm = xw + s * 0.5
+        w = w.union(cq.Workplane("XY", origin=(0, 0, z)).polyline([(xm - 0.45, yt + 0.1), (xm, yt - ZB_CRUSH), (xm + 0.45, yt + 0.1)]).close().extrude(top - 2.5))
+        # lead-in at the open end
+        cut = (cq.Workplane("XZ", origin=(0, ylip - 1, 0)).polyline([(xw - s * 0.01, z + top - 1.2), (xw - s * 0.9, z + top + 0.01), (xw + s * 0.1, z + top + 0.01), (xw + s * 0.1, z + top - 1.2)]).close()
+               .extrude(-(yt - ylip + 1)))
+        return w.cut(cut)
+
+    c = side(x0, 1, ZB_WALL, ZB_WIRES_Z).union(side(x1, -1, rib + 0.05 - x1, ZB_TALL_Z))
+    c = c.union(box(x0 - ZB_WALL, rib + 0.05, ylip, y1, z - 1.75, z))          # the floor stands on the post
+    # a bar for the cable tie, beside the soldered pins: the tie goes under it and around the wires
+    bx1 = x0 - ZB_WALL - 3.0; bx0 = bx1 - 8.0; bz0 = z + 14.0
+    c = c.union(box(bx0, bx1, DB - 2.95, y1, bz0, bz0 + 4.0).cut(box(bx0 + 2.0, bx1 - 2.0, DB - 1.7, DB + 1, bz0 - 1, bz0 + 5)))
+    return c
 
 
 def zigbee_board_place():
     """x0 (edge with the soldered pins), component face y, z of the lower (antenna) end."""
-    return (ZB_POST_X - 1.2 - ZB_RIB_CLR - 2.6 - ZB_W - ZB_W_CLR / 2, DB - ZB_PARTS - 0.7, B + 4.55 + 1.6)
+    return (ZB_POST_X - 1.2 - 2.75 - ZB_W - ZB_W_CLR / 2, DB - ZB_PARTS - 0.7, B + 4.55 + 1.6)
 
 
 def make_zigbee_mock(length=26.0, thick=1.2):
@@ -638,13 +637,6 @@ def make_zigbee_mock(length=26.0, thick=1.2):
         m = m.union(cyl_y(x + 1.38, zp, yt - thick - 1.2, yt + 1.2, 1.0))
         m = m.union(cyl_x(yt + 0.4, zp, x - 8.0, x + 1.4, 0.6))                            # the wire leaves sideways
     return m
-
-
-def zigbee_screw_mock():
-    y = (DB - ZB_PARTS - 0.7 - ZB_T_MAX - 1.6 - 2.0 - 2.0 + DB - 0.4) / 2
-    z = (B + 4.55 + B + 12.7) / 2
-    x1 = ZB_POST_X + 1.2 + ZB_RIB_CLR + ZB_SCREW_WALL
-    return cyl_x(y, z, x1, x1 + 1.65, 2.85).union(cyl_x(y, z, ZB_POST_X + 1.25, x1 + 0.01, 1.5))
 
 
 def make_driver_mock():
@@ -697,10 +689,6 @@ if __name__ == "__main__":
     cq.exporters.export(cover_p, f"{out}/back_cover.stl", tolerance=tol, angularTolerance=ang)
     cq.exporters.export(rcap_p, f"{out}/round_button_x2.stl", tolerance=tol, angularTolerance=ang)
     cq.exporters.export(bar_p, f"{out}/bar_button.stl", tolerance=tol, angularTolerance=ang)
-    clip_p = make_zigbee_clip()
-    bb = clip_p.val().BoundingBox()
-    clip_p = clip_p.translate((-bb.center.x, -bb.center.y, -bb.zmin))
-    cq.exporters.export(clip_p, f"{out}/zigbee_clip.stl", tolerance=tol, angularTolerance=ang)
 
     asm = cq.Assembly(name="scoreboard")
     colors = {"body": (0.93, 0.92, 0.9), "cover": (0.93, 0.92, 0.9), "panel": (0.08, 0.08, 0.09),
@@ -710,7 +698,6 @@ if __name__ == "__main__":
     asm.add(make_pcb_mock(), name="button_pcb", color=cq.Color(0.12, 0.42, 0.24))
     asm.add(make_switch_mocks(), name="switches", color=cq.Color(0.25, 0.25, 0.28))
     asm.add(socket_mock(), name="usb_socket", color=cq.Color(0.1, 0.1, 0.1))
-    asm.add(make_zigbee_clip(), name="zigbee_clip", color=cq.Color(0.93, 0.92, 0.9))
     asm.add(make_zigbee_mock(), name="zigbee_board", color=cq.Color(0.1, 0.1, 0.1))
     asm.save(f"{out}/scoreboard_assembly.step")
 
