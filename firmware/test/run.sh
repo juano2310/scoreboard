@@ -6,7 +6,7 @@ for f in zb_frames.h zb_frames.cpp; do
   cmp ../scoreboard/src/core/$f ../zigbee/src/core/$f || { echo "the two firmwares need the same $f"; exit 1; }
 done
 CC="g++ -std=c++17 -O1 -Wall -Wextra -fsanitize=address,undefined"
-$CC -Istub -o /tmp/zb_test test_zigbee.cpp ../scoreboard/wireless.cpp ../zigbee/src/core/zb_buttons.cpp ../zigbee/src/core/zb_frames.cpp
+$CC -Istub -o /tmp/zb_test test_zigbee.cpp ../scoreboard/wireless.cpp ../scoreboard/wires.cpp ../zigbee/src/core/zb_buttons.cpp ../zigbee/src/core/zb_frames.cpp
 /tmp/zb_test
 $CC -o /tmp/sb_test test_core.cpp ../scoreboard/src/core/sb_core.cpp ../scoreboard/src/core/sb_link.cpp
 /tmp/sb_test

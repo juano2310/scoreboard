@@ -140,7 +140,8 @@ left and right, so ordinary 2.54 mm sockets fit above the LED panel.
 
 ![How the buttons, the switches and the board fit in the top wall](docs/img/button-assembly.png)
 
-GPIO46 is a strapping pin and must not be pulled up at reset, so the board has no pull-up resistors.
+GPIO45 and GPIO46 are strapping pins and must not be pulled up at reset, so the board has no pull-up
+resistors.
 The firmware switches on the ESP32's own and runs the bus at 50 kHz.
 
 Order it 1.0 mm thick: with a 1.6 mm board the screws under it hang into the path the LED panel
@@ -181,8 +182,8 @@ the whole Zigbee network, so no hub and no Wi-Fi is needed.
 
 | Driver board, GPIO connector | Button board, J1 and J2 | ESP32-C6 SuperMini |
 |---|---|---|
-| IO46 | SCL | 19 |
-| IO45 | SDA | 20 |
+| IO45 | SCL | 19 |
+| IO46 | SDA | 20 |
 | 3V3 | 3V3 | 3V3 |
 | GND | GND | GND |
 
@@ -190,9 +191,10 @@ the whole Zigbee network, so no hub and no Wi-Fi is needed.
    site finds out which of the two boards is plugged in. From then on leave its USB empty while it is
    connected to the scoreboard: both would feed its 3.3 V.
 2. With the power off, solder four wires with 2.54 mm sockets to the ESP32-C6 and plug them onto header J2
-   of the button board. The pins are in the same order on both: 19, 20, 3V3, GND.
+   of the button board. All three boards have the four in the same order, so no wires cross.
 3. Check the driver board's cable on J1. Go by the printed names: a ready-made SH1.0 cable has its colors
-   in another order than this connector, and swapping 3V3 and GND can destroy all three boards. J1 and J2
+   in another order than this connector, and swapping 3V3 and GND can destroy all three boards. IO45 and
+   IO46 may be swapped: when nothing answers, the firmware tries them the other way round. J1 and J2
    are the same four lines, so either board works on either header. Without the button board, the four
    wires can go straight from the driver board to the ESP32-C6. Button board v2 has no headers: solder the
    ESP32-C6 to its four spare pads.

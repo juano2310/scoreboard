@@ -6,6 +6,7 @@
 #include <vector>
 #include <string>
 #include "../scoreboard/wireless.h"
+#include "../scoreboard/wires.h"
 #include "../zigbee/src/core/zb_buttons.h"
 
 static int fails = 0, checks = 0;
@@ -151,8 +152,45 @@ static void both() {
   run(1500); CHECK(js().size() > 60 && js().size() < 160);
 }
 
+// Clock and data: whichever way the cable is wired, and whichever board is on it, it is found.
+static int dataAt; static bool pca, c6; static bool liar;
+static void order() {
+  TwoWire w;
+  auto right = [](const TwoWire &t) { return t.on && t.sda == dataAt && t.scl == (dataAt == 45 ? 46 : 45); };
+  static TwoWire *at; at = &w; static bool (*ok)(const TwoWire &); ok = right;
+  w.written = [](uint8_t a, uint8_t *d, int n) {
+    if (!ok(*at)) return liar;                                   // a line held low can look like an answer
+    if (a == 0x41) return pca;
+    if (a != ZBL_ADDR || !c6) return false;
+    if (n) board.run(d, n);
+    return true; };
+  w.read_ = [](uint8_t a, uint8_t *d, int n) { if (!ok(*at) || a != ZBL_ADDR || !c6) return 0; board.answer(d, 0, clk); return n; };
+  bool seen = false; uint32_t foundAt = 0;
+  auto run = [&](uint32_t ms) {
+    for (uint32_t t = 0; t < ms; t += 10) {
+      clk += 10; seen = ok(w) && pca;                            // as pollButtons: every 10 ms
+      wireless::poll(clk);
+      bool f = seen || wireless::found(); if (f && !foundAt) foundAt = clk;
+      if (wires::poll(clk, f)) wireless::begin(w);
+    }
+  };
+  for (dataAt = 45; dataAt <= 46; dataAt++) for (int who = 1; who <= 3; who++) for (int lie = 0; lie < 2; lie++) for (int late = 0; late < 2; late++) {
+    liar = lie; board.clear(); clk = 0; foundAt = 0; w.end(); w.begins = 0; pca = c6 = false;
+    wires::begin(w); wireless::begin(w);
+    if (late) { run(60000); CHECK(!foundAt); CHECK(w.begins < 40); foundAt = 0; }     // no board: it slows down
+    uint32_t from = clk; pca = who & 1; c6 = who & 2;
+    run(30000);
+    CHECK(foundAt > 0); CHECK(foundAt - from <= (late ? 16000u : lie ? 5000u : 1100u)); EQ(wires::dataPin(), dataAt);
+    if (c6) CHECK(wireless::found());
+    int b = w.begins; run(20000); EQ(w.begins, b);                                    // and it stays there
+    bool p = pca, c = c6; pca = c6 = false; run(400); pca = p; c6 = c; run(3000);     // a short dropout does not swap
+    EQ(w.begins, b); EQ(wires::dataPin(), dataAt);
+  }
+  liar = false;
+}
+
 int main() {
-  messages(); list(); badBus(); both();
+  messages(); list(); badBus(); both(); order();
   printf("zigbee: %d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

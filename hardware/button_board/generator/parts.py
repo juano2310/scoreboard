@@ -28,7 +28,7 @@ NETS = {
     'SW3': {'1': 'IO2', '2': 'GND'},
     'SW4': {'1': 'IO3', '2': 'GND'},
     # one bus on two headers, so either board goes on either one. SCL SDA 3V3 GND is also the order of
-    # the pins 19, 20, 3V3, GND on the ESP32-C6 SuperMini.
+    # the driver board's connector (IO45, IO46, 3V3, GND) and of the pins 19, 20, 3V3, GND on the ESP32-C6.
     # The two face away from each other, which is why the numbers run the other way on J1.
     'J1': {'1': 'SCL', '2': 'SDA', '3': '+3V3', '4': 'GND'},
     'J2': {'1': 'GND', '2': '+3V3', '3': 'SDA', '4': 'SCL'},

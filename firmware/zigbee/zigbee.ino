@@ -2,7 +2,8 @@
 // presses on to the scoreboard's driver board.
 //
 // Wires, to the 4-pin GPIO connector of the driver board. They are four pins in a row on the C6:
-//   GND   GND          3V3   3V3          GPIO20   IO45 (data)          GPIO19   IO46 (clock)
+//   GPIO19   IO45 (clock)          GPIO20   IO46 (data)          3V3   3V3          GND   GND
+// Clock and data may also be the other way round: the driver board finds out.
 // The button board stays on the same four wires: this one answers at 0x42, that one at 0x41.
 //
 // Arduino IDE: board "ESP32C6 Dev Module", USB CDC On Boot "Enabled", Flash Size 4MB,

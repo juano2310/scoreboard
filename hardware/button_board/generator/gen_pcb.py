@@ -246,7 +246,7 @@ for name in ('GND', '3V3', 'SDA', 'SCL'):       # between the headers, for both 
         txt(name, sum(HDR_X.values()) / 2, j1['+3V3' if name == '3V3' else name][1], layer, 0.8, th=0.12)
 txt('J1 DRIVER', 76.6, -2.7, pcbnew.B_SilkS, 0.8, th=0.12)
 txt('J2 ESP32-C6', 85.7, -2.7, pcbnew.B_SilkS, 0.8, th=0.12)
-txt('DRIVER: SDA=IO45 SCL=IO46', 81.5, 3.8, pcbnew.B_SilkS, 0.8, th=0.12)
+txt('DRIVER: SCL=IO45 SDA=IO46', 81.5, 3.8, pcbnew.B_SilkS, 0.8, th=0.12)
 txt('ESP32-C6: SDA=20 SCL=19', 81.5, 5.3, pcbnew.B_SilkS, 0.8, th=0.12)
 txt('PCA9536 0x41', 62.4, -5.2, pcbnew.B_SilkS, 0.8, th=0.12)
 txt('SCOREBOARD BUTTONS v3', 0, -4.6, pcbnew.B_SilkS, 1.0)

@@ -3,7 +3,7 @@
 // All the rules, the menu and the picture live in src/core (plain C++, tested on a PC and shared
 // with the website). This file only connects that core to the hardware:
 //   - the LED panel            ESP32-HUB75-MatrixPanel-DMA
-//   - the button board         PCA9536 on GPIO45 (SDA) and GPIO46 (SCL), address 0x41
+//   - the button board         PCA9536 on GPIO45 (clock) and GPIO46 (data), address 0x41, see wires.h
 //   - wireless buttons         an ESP32-C6 with firmware/zigbee on the same four wires, address 0x42
 //   - saving the game          Preferences, so a power cut does not lose the score
 //   - the app                  Bluetooth: remote control and firmware updates, see ble.cpp
@@ -19,7 +19,6 @@
 #include <Preferences.h>
 #include <Wire.h>
 #include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
-#include "driver/gpio.h"
 #include "ble.h"
 #include "board_id.h"
 #include "src/core/sb_core.h"
@@ -27,6 +26,7 @@
 #include "updater.h"
 #include "version.h"
 #include "wireless.h"
+#include "wires.h"
 
 // found in the built image by tools/pack_firmware.py, and printed when the board starts
 static const char FW_TAG[] = "SCOREBOARD-FW=" FW_VERSION ";";
@@ -37,9 +37,7 @@ constexpr int PIN_A = 18, PIN_B = 8, PIN_C = 3, PIN_D = 42, PIN_E = 9;
 constexpr int PIN_LAT = 40, PIN_OE = 2, PIN_CLK = 41;
 
 // button board
-constexpr int PIN_SDA = 45, PIN_SCL = 46;
-constexpr uint32_t I2C_HZ = 50000;        // slow on purpose: the bus runs on the internal pull-ups
-constexpr uint8_t PCA9536_ADDR = 0x41;
+constexpr uint8_t PCA9536_ADDR = wires::BUTTON_BOARD;
 constexpr uint8_t RAW_LEFT = 0x01, RAW_BAR_L = 0x02, RAW_BAR_R = 0x04, RAW_RIGHT = 0x08;
 
 constexpr uint8_t BRIGHTNESS[4] = {24, 64, 128, 255};
@@ -77,7 +75,7 @@ void pollButtons(uint32_t now) {
     if (buttonsFound) { buttonsFound = false; Serial.println("button board stopped answering"); }
     return;
   }
-  if (!buttonsFound) { buttonsFound = true; Serial.println("button board found"); }
+  if (!buttonsFound) { buttonsFound = true; Serial.printf("button board found, data on GPIO%d\n", wires::dataPin()); }
   if (b == last) { if (same < 3) same++; } else { last = b; same = 0; }
   if (same < 3 || b == stable) return;                 // unchanged for 3 reads, 10 ms apart
   for (int i = 0; i < 3; i++)
@@ -173,9 +171,7 @@ void setup() {
   panel->begin();
   panel->clearScreen();
 
-  buttonBus.begin(PIN_SDA, PIN_SCL, I2C_HZ);
-  gpio_pullup_en((gpio_num_t)PIN_SDA);
-  gpio_pullup_en((gpio_num_t)PIN_SCL);
+  wires::begin(buttonBus);
   wireless::begin(buttonBus);
 
   sb_init();
@@ -196,6 +192,7 @@ void loop() {
   if (now >= nextPoll && !updating) {                  // nobody can see the score during an update
     nextPoll = now + 10;
     pollButtons(now); pollWireless(now); pollSerial(now);
+    if (wires::poll(now, buttonsFound || wireless::found())) wireless::begin(buttonBus);
     ble::Command c;
     while (ble::next(c)) {
       if (c.bytes[0] == 'Z') runWireless(c.bytes, c.n);
