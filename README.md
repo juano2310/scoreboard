@@ -14,14 +14,14 @@ By [Risso Design](https://rissodesign.com/).
 
 | Part | State |
 |---|---|
-| Rules core, 35 sports | Written. 205 rule checks pass on a PC |
+| Rules core, 35 sports | Written, and its rule checks pass on a PC |
 | Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7) and is released by GitHub Actions. Runs on the driver board and lights the LED panel (December 2026). **The buttons are not yet tested** |
 | App (Flutter) | Written: live display, the three buttons, sports, settings and firmware updates over Bluetooth. **Not yet tried on the board** |
-| Wireless buttons | Firmware for an ESP32-C6 with Zigbee, written for Sonoff SNZB-01 buttons. Compiles, and its tests pass on a PC. **Not yet tried on a board or with a button** |
+| Wireless buttons | Firmware for an ESP32-C6 with Zigbee, written for Sonoff SNZB-01 buttons. Its tests pass on a PC, and it starts and makes its network on the board. The scoreboard cannot hear it without [two resistors](#the-two-resistors). **Not yet tried with them, or with a button** |
 | Screen savers | Written, and tested on a PC. **Not yet tried on the board, and neither is its Wi-Fi** |
 | Web site | Built. A 3D scoreboard made from the CAD parts, its display lit by the rules core running as WebAssembly |
 | Case | Modelled and checked for collisions in CAD, both ways up. A first body was printed in December 2026: its square side ribs sagged, so the ribs now have 45 degree sides. **The new body is not yet printed** |
-| Button board | Laid out, DRC clean. First boards ordered in December 2026, black mask. **Not yet tested** |
+| Button board | Laid out, DRC clean. First boards ordered in December 2026, black mask. Those need [two resistors](#the-two-resistors) added by hand, version 4 has a place for them. **Not yet tested** |
 | Sound | The core decides when to beep. The driver board's codec is not wired up yet |
 
 Two fits are not modelled and need a look on the real parts before the back goes on: the height of the
@@ -123,6 +123,9 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 | 1 | Waveshare RGB-Matrix-P4-64x32 | 256 x 128 mm LED panel, 4 mm pitch. Keep the 4-pin power cable from its box |
 | 1 | Waveshare ESP32-S3-RGB-Matrix | Driver board, plugs onto the panel's input connector. Keep the two short M3 screws from its box, for the power cable |
 | 1 | Button board | `hardware/button_board/fab/gerbers_scoreboard_buttons.zip`, 2 layers, **1.0 mm thick** |
+| 1 | PCA9536D or PCA9536DR, SOIC-8 | U1 on the button board, reads the switches. Not the smaller PCA9536DGK or DP |
+| 1 | Capacitor, 100 nF, 0805 | C1 on the button board |
+| 2 | Resistor, 2.2 kΩ, 0805 | R1 and R2 on the button board, from version 4. On an older one, two with wire legs instead, see [The two resistors](#the-two-resistors) |
 | 4 | Tactile switch, 12 x 12 x 7.3 mm | Soldered to the button board |
 | 1 | 4-pin right-angle pin header, 2.54 mm pitch | On the button board, for the driver board. Two more for the ESP32-C6, one at each end of its wires |
 | 1 | Cable: SH1.0 4-pin plug to four 2.54 mm sockets, 200 mm | From the driver board's GPIO connector to the button board. Sold as Qwiic or STEMMA QT to female jumper wires |
@@ -141,8 +144,9 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 
 The USB-C socket faces out of the back, long side level, and sits at the floor of a groove 9.5 mm deep
 that runs to the edge. The groove is 16 mm wide around the plug and 11 mm where the cable leaves. A plug
-of the "up / down" angled kind sits inside it, so the case hangs flat on a wall. The back plate fits both ways up: turned, the groove points up and
-the buttons stay on top. Each way has its own pair of keyholes, 100 mm apart.
+of the "up / down" angled kind sits inside it, so the case hangs flat on a wall. The back plate fits both
+ways up: turned, the groove points up and the buttons stay on top. Each way has its own pair of keyholes,
+100 mm apart.
 
 The socket slides in a tunnel and an M3 x 6 screw clamps it. One up to about 13 mm long goes all
 the way back, flush with the floor of the groove. A longer one sits further out.
@@ -186,20 +190,40 @@ left and right, so ordinary 2.54 mm sockets fit above the LED panel.
 
 ![How the buttons, the switches and the board fit in the top wall](docs/img/button-assembly.png)
 
-GPIO45 and GPIO46 are strapping pins and must not be pulled up at reset, so the board has no pull-up
-resistors.
-The firmware switches on the ESP32's own and runs the bus at 50 kHz.
-
 Order it 1.0 mm thick: with a 1.6 mm board the screws under it hang into the path the LED panel
 slides through. `sh hardware/button_board/generator/build.sh` rebuilds the schematic, the board and the Gerber
 files, and stops if a design rule or a connection is wrong.
 
+### The two resistors
+
+The driver board pulls GPIO45 and GPIO46 to ground with 10 kΩ each (R59 and R60 in
+[Waveshare's schematic](https://github.com/waveshareteam/ESP32-S3-RGB-Matrix/tree/main/hardware/schematics)).
+The ESP32's own pull-ups are too weak against that, so both wires stay low and no board on them is heard.
+Two resistors of 2.2 kΩ win against that, and 1.5 to 2.7 kΩ also works. **Button board version 4 has a place
+for them, R1 and R2.** The version is printed on its underside. On an older one, or without a button board, add
+them by hand with the power off:
+
+| From | To |
+|---|---|
+| SCL (GPIO45, pin 19 of the ESP32-C6) | 3V3 |
+| SDA (GPIO46, pin 20 of the ESP32-C6) | 3V3 |
+
+One pair serves both boards. Solder it to the header pins of the ESP32-C6, or to those of J1 or J2 if
+there is no ESP32-C6. A pair on both does no harm. The value is calculated, not yet tried.
+
+**To flash the driver board over USB, unplug its 4-pin cable first.** GPIO46 has to be low for it to go into
+flashing mode, and the resistor holds it high. Updates from the app work with the cable in.
+
 ## Assembly
 
 1. Press the tripod insert into the hole in the base.
-2. Solder the pin headers under the button board, bodies flat against it and pins pointing outwards, and
-   cut any end that stands out more than 3 mm on the top side. Plug the driver board's cable onto J1. Hold the board flat
-   under the top wall, push the four switches in from above and solder their legs from inside.
+2. Solder the small parts under the button board, unless it came with them: U1 with pin 1 at the triangle,
+   C1, R1 and R2. Then solder the pin headers there, bodies flat against the board and pins pointing
+   outwards, and cut any end that stands out more than 3 mm on the top side. Plug the driver board's
+   cable onto J1. Hold the board flat under the top wall, push the four switches in from above and solder
+   their legs from inside.
+   On a board older than version 4 and without an ESP32-C6, also solder
+   [the two resistors](#the-two-resistors) to the pins of J1 or J2.
 3. Drop in the two round buttons and the bar. Fix each guide pin from inside with a washer and an
    M3 x 6 screw.
 4. Take the four magnetic feet off the panel's corners, then put the driver board on the panel's
@@ -237,8 +261,10 @@ the whole Zigbee network, so no hub and no Wi-Fi is needed.
    site finds out which of the two boards is plugged in. From then on leave its USB empty while it is
    connected to the scoreboard: both would feed its 3.3 V.
 2. Solder a right-angle header to the pins 19, 20, 3V3 and GND of the ESP32-C6, on the side without parts,
-   with its pins pointing outwards. With the power off, connect it to header J2 of the button board with four
-   jumper wires. All three boards have the four in the same order, so no wires cross.
+   with its pins pointing outwards. Unless your button board is version 4 with R1 and R2 on it,
+   solder a 2.2 kΩ resistor from pin 19 to 3V3 and another from pin 20 to 3V3. Without
+   [these two](#the-two-resistors) the scoreboard does not hear the board, and the menu has no ADD BUTTON.
+   With the power off, connect it to header J2 of the button board with four jumper wires. All three boards have the four in the same order, so no wires cross.
 3. Check the driver board's cable on J1. Go by the printed names: a ready-made SH1.0 cable has its colors
    in another order than this connector, and swapping 3V3 and GND can destroy all three boards. IO45 and
    IO46 may be swapped: when nothing answers, the firmware tries them the other way round. J1 and J2
@@ -287,7 +313,8 @@ Zigbee Mode: Zigbee ZCZR (coordinator/router), Partition Scheme: Zigbee ZCZR 4MB
 Arduino IDE: open `firmware/scoreboard`, choose the board "ESP32S3 Dev Module" (USB CDC On Boot:
 Enabled, PSRAM: OPI PSRAM, Flash Size: 16MB, Partition Scheme: 16M Flash (3MB APP/9.9MB FATFS)) and
 install the libraries "ESP32 HUB75 LED MATRIX PANEL DMA Display" and "NimBLE-Arduino".
-The web site installs the latest release over USB from Chrome or Edge.
+The web site installs the latest release over USB from Chrome or Edge. Unplug the 4-pin cable of the GPIO
+connector first, see [The two resistors](#the-two-resistors).
 
 Without the button board you can still try it: send `l`, `b` or `r` over serial for a press, and
 `L`, `B` or `R` for a hold.

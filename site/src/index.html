@@ -213,6 +213,7 @@
         <div><dt>LED panel</dt><dd>Waveshare RGB-Matrix-P4-64x32, 256 &times; 128 mm, with its power cable</dd></div>
         <div><dt>Driver board</dt><dd>Waveshare ESP32-S3-RGB-Matrix, with its two short M3 screws</dd></div>
         <div><dt>Button board</dt><dd>243 &times; 21.2 mm, 1.0 mm thick, from the Gerber files</dd></div>
+        <div><dt>On the board</dt><dd>PCA9536D in SOIC-8, 100 nF and 2 &times; 2.2 k&Omega; in 0805</dd></div>
         <div><dt>Switches</dt><dd>4 &times; tactile, 12 &times; 12 &times; 7.3 mm</dd></div>
         <div><dt>Button cable</dt><dd>SH1.0 4-pin plug to 2.54 mm sockets, 200 mm, and a 4-pin right-angle header</dd></div>
         <div><dt>USB-C ribbon</dt><dd>90-degree plug to "Type-C 3.1 Through" socket, 20 cm</dd></div>
@@ -239,7 +240,7 @@
     <span class="rd-section-label">Assemble</span>
     <ol class="steps" style="border-top:0">
       <li><div><span class="rd-row-text">Set the tripod thread</span><p>Press the heat-set insert into the hole in the base.</p></div></li>
-      <li><div><span class="rd-row-text">Solder the switches</span><p>Solder the pin header under the button board and plug its cable on. Hold the board flat under the top wall, push the four switches in from above and solder their legs from inside.</p></div></li>
+      <li><div><span class="rd-row-text">Solder the switches</span><p>Solder the chip, the capacitor, the two resistors and the pin header under the button board and plug its cable on. Hold the board flat under the top wall, push the four switches in from above and solder their legs from inside.</p></div></li>
       <li><div><span class="rd-row-text">Fit the buttons</span><p>Drop in the two round buttons and the bar. Fix each guide pin from inside with a washer and an M3 &times; 6 screw.</p></div></li>
       <li><div><span class="rd-row-text">Power the panel</span><p>Take the four magnetic feet off the panel and put the driver board on its input connector. With USB unplugged, push the panel's own power cable into the VCC / GND socket in the middle of its back. Red goes to the driver board's 5V post, black to GND. The wrong way round can destroy the panel. Without this cable the colours come out wrong.</p></div></li>
       <li><div><span class="rd-row-text">Slide in the panel</span><p>Slide the panel in from behind and plug the button cable into the driver board's GPIO connector.</p></div></li>
@@ -258,7 +259,7 @@
       <span class="rd-status rd-status--alert install__note">Buttons not yet tested</span>
     </div>
     <p id="no-release" style="padding:var(--rd-space-4) var(--rd-space-5) 0;color:var(--rd-muted);max-width:46em">The installer appears here with the first release.</p>
-    <p style="padding:0 var(--rd-space-5);color:var(--rd-muted);max-width:46em"><span id="fw-line" hidden>The latest release is version <b data-fw-version></b>, built by GitHub from this repository. </span>The rules pass their tests on a PC, and the firmware runs on the driver board and the LED panel. The button board has not been tried with it yet. Every <a href="%REPO%/releases">release</a> holds the firmware, the print files and the Gerbers. To build it yourself, open <code>firmware/scoreboard</code> in the Arduino IDE, choose "ESP32S3 Dev Module" and add the libraries "ESP32 HUB75 LED MATRIX PANEL DMA Display" and "NimBLE-Arduino". Without the button board you can still try it: send <kbd>l</kbd>, <kbd>b</kbd> or <kbd>r</kbd> over serial.</p>
+    <p style="padding:0 var(--rd-space-5);color:var(--rd-muted);max-width:46em"><span id="fw-line" hidden>The latest release is version <b data-fw-version></b>, built by GitHub from this repository. </span>The rules pass their tests on a PC, and the firmware runs on the driver board and the LED panel. The button board has not been tried with it yet. Unplug the cable of the GPIO connector before you install over USB. Every <a href="%REPO%/releases">release</a> holds the firmware, the print files and the Gerbers. To build it yourself, open <code>firmware/scoreboard</code> in the Arduino IDE, choose "ESP32S3 Dev Module" and add the libraries "ESP32 HUB75 LED MATRIX PANEL DMA Display" and "NimBLE-Arduino". Without the button board you can still try it: send <kbd>l</kbd>, <kbd>b</kbd> or <kbd>r</kbd> over serial.</p>
   </div>
   <div class="band-gap stack" id="app">
     <span class="rd-section-label">App</span>
