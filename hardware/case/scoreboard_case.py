@@ -75,10 +75,15 @@ PCB_HOLE_D = 6.0               # PCB holes for the cap guide pins
 PIN_GAP = 0.2                  # pin end below the PCB at rest
 WASHER_T, WASHER_D = 0.5, 7.0  # metal M3 flat washer (DIN 125) bears on the PCB
 HEAD_T, HEAD_D = 1.65, 5.7     # M3 button-head screw
-# J2: JST-SH 4-pin side-entry on the TOP of the board, cable plugs in from behind; it sits in a
-# pocket in the underside of the top wall so nothing hangs into the panel's slide-in path
-J2_X = 80.0
-J2_POCKET = (J2_X - 5.5, J2_X + 5.5, BTN_Y + 1.4, BTN_Y + 14.0, 3.6)   # x0, x1, y0, y1, depth
+# Two 4-pin 2.54 mm right-angle headers under a tab at the back of the board: J1 opens to the left (driver
+# board), J2 to the right (ESP32-C6). They lie flat under the board, so the panel still slides in below them,
+# and their solder joints end in this pocket in the underside of the top wall. The pocket also fits board v2,
+# which had one JST-SH connector on its top side there.
+HDR_CX = 80.0
+HDR_POCKET = (HDR_CX - 5.5, HDR_CX + 5.5, BTN_Y + 1.4, BTN_Y + 14.0, 3.6)   # x0, x1, y0, y1, depth
+HDR_DX = 2.5                   # the pin rows are this far left and right of HDR_CX
+HDR_Y0 = BTN_Y + 5.38          # the GND pin; the others follow every 2.54 mm to the back
+PCB_TAB = (73.2, 86.8, BTN_Y + 14.4)   # x0, x1, back edge
 
 # Tripod: 1/4"-20 heat-set insert pressed in from underneath.
 # The hole runs through the 9.5 mm bottom block, so inserts up to 9.5 mm long sit flush.
@@ -104,23 +109,26 @@ FOOT_X, FOOT_Y = [-105.0, 105.0], [6.5, 36.5]
 # USB-C, centred low on the back. The socket faces OUT THE BACK, at the floor of a groove that
 # is open at the back and at the bottom edge. A right-angle plug sits inside the groove with its
 # cable running down and out of the bottom, so the case hangs flat on a wall.
-# The socket stands upright (long side vertical) so the usual right-angle plugs, whose cable
-# leaves along the long side of the connector, point down.
-# The socket slides in a tunnel behind the groove; an M3x6 screw from the side clamps it, so you
+# The socket lies flat (long side horizontal). The plug for it is the "up / down" kind, whose cable
+# leaves across the flat side of the connector. The groove is wide around the plug and narrows to the
+# notch that the body has in its bottom and top walls.
+# The socket slides in a tunnel behind the groove; an M3x6 screw from above clamps it, so you
 # set how far out it sits: flush with the groove floor (short socket) or further out (long one).
-USB_X, USB_Z = 0.0, 20.0
-SOCK_W, SOCK_H = 12.5, 6.8     # socket barrel: SOCK_W is vertical, SOCK_H is across
+USB_X, USB_Z = 0.0, 25.0
+SOCK_W, SOCK_H = 12.5, 6.8     # socket barrel: SOCK_W is across, SOCK_H is vertical
 SOCK_CLR = 0.35                # clearance per side
 SOCK_R = 2.0                   # tunnel corner radius
 SOCK_WALL = 2.4                # holder walls
-SOCK_SIDE = 3.5                # holder wall on the +X side, the clamp screw threads into it
+SOCK_SIDE = 3.5                # holder wall on top, the clamp screw threads into it
 SOCK_LEN = 8.0                 # holder length behind the groove floor
 USB_W, USB_H = SOCK_W + 2 * SOCK_CLR, SOCK_H + 2 * SOCK_CLR
-CH_W = 11.0                    # groove width: plug heads up to 10 mm thick
+CH_W = 11.0                    # groove width at the exit, and of the notches in the body
+CH_PLUG_W = 16.0               # groove width around the plug: heads up to 14 mm wide
+CH_NECK = 7.5                  # the groove widens from here up, at 45 degrees
 CH_D = 9.5                     # groove depth from the back face: heads that stick out up to 9 mm
-CH_TOP = USB_Z + 10.0          # top of the groove
+CH_TOP = USB_Z + 5.5           # top of the groove
 CH_WALL = 2.0                  # groove walls and floor inside the case
-CH_CHAMF = (CH_W - USB_H) / 2  # 45 degree corners at the groove floor (no flat overhang to print)
+CH_CHAMF = 1.0                 # 45 degree corners along the groove floor
 Y_CH = D - CH_D                # groove floor
 SOCK_SCREW_Y = Y_CH - CH_WALL - SOCK_LEN / 2
 
@@ -213,23 +221,23 @@ def cyl_x(y, z, x0, x1, r):
 
 def socket_mock(length=13.0, out=0.0):
     """Stand-in for the USB-C socket barrel; out = how far its face sits out from the groove floor."""
-    return rrect_y(USB_X, USB_Z, Y_CH + out - length, Y_CH + out, SOCK_H, SOCK_W, SOCK_R)
+    return rrect_y(USB_X, USB_Z, Y_CH + out - length, Y_CH + out, SOCK_W, SOCK_H, SOCK_R)
 
 
-def make_usb_plug_mock(thick=7.0, out=8.5):
+def make_usb_plug_mock(width=14.0, out=8.5):
     """Right-angle USB-C plug in the recessed socket, cable running down the groove."""
     y0 = Y_CH + 0.2
-    head = box(USB_X - thick / 2, USB_X + thick / 2, y0, y0 + out, USB_Z - 17.0, USB_Z + 6.5)
+    head = box(USB_X - width / 2, USB_X + width / 2, y0, y0 + out, USB_Z - 14.5, USB_Z + 4.5)
     head = head.edges("|Y").fillet(2.5)
     yc = y0 + out / 2
-    relief = cyl_z(USB_X, yc, USB_Z - 23.0, USB_Z - 16.9, 2.6)
-    cable = cyl_z(USB_X, yc, -90.0, USB_Z - 22.9, 2.0)
+    relief = cyl_z(USB_X, yc, USB_Z - 22.0, USB_Z - 14.4, 2.6)
+    cable = cyl_z(USB_X, yc, -90.0, USB_Z - 21.9, 2.0)
     return head.union(relief).union(cable)
 
 
 def clamp_screw_mock():
-    x1 = USB_X + USB_H / 2 + SOCK_SIDE
-    return cyl_x(SOCK_SCREW_Y, USB_Z, x1, x1 + 1.65, 2.85).union(cyl_x(SOCK_SCREW_Y, USB_Z, x1 - 6.0, x1 + 0.01, 1.5))
+    z1 = USB_Z + USB_H / 2 + SOCK_SIDE
+    return cyl_z(USB_X, SOCK_SCREW_Y, z1, z1 + 1.65, 2.85).union(cyl_z(USB_X, SOCK_SCREW_Y, z1 - 6.0, z1 + 0.01, 1.5))
 
 
 def button_sites():
@@ -288,8 +296,8 @@ def make_body():
         b = b.union(blk)
     b = b.union(box(-10.0, 10.0, Y_BAY, TRIPOD_BLOCK_Y1, BOTW - 0.01, B + 0.01))
 
-    # pocket for the J2 connector, its plug and the cable bend
-    x0, x1, y0, y1, dp = J2_POCKET
+    # pocket for the solder joints of the two headers
+    x0, x1, y0, y1, dp = HDR_POCKET
     b = b.cut(box(x0, x1, y0, y1, H - TOPW - 0.01, H - TOPW + dp))
 
     # pilot holes for the cover screws (M3 threads directly into the plastic)
@@ -351,6 +359,16 @@ def make_body():
 # ----------------------------------------------------------------------------
 # Back cover
 # ----------------------------------------------------------------------------
+def _groove():
+    """The cable groove: its outline from behind, and 45 degree corners along its floor."""
+    w, v, k = CH_W / 2, CH_PLUG_W / 2, CH_CHAMF
+    pts = [(-w, -12), (w, -12), (w, CH_NECK), (v, CH_NECK + v - w), (v, CH_TOP), (-v, CH_TOP), (-v, CH_NECK + v - w), (-w, CH_NECK)]
+    face = lambda y: cq.Workplane("XZ", origin=(USB_X, y, 0)).polyline(pts).close()
+    top = cq.selectors.BoxSelector((-20, -100, CH_TOP - 0.1), (20, 100, CH_TOP + 0.1), boundingbox=False)
+    g = face(Y_CH + k).extrude(-(D + 2 - Y_CH - k)).edges("|Y").edges(top).fillet(2.5)
+    return g.union(g.faces("<Y").wires().toPending().workplane().extrude(k, taper=45))
+
+
 def make_cover():
     c = box(-W / 2, W / 2, DB, D, 0, H).edges("|Y").fillet(RC)
     c = c.faces(">Y").edges().chamfer(1.0)
@@ -395,22 +413,17 @@ def make_cover():
     c = c.cut(wp.pushPoints(thru).circle(1.1).extrude(CT + 1))
 
     # USB-C: groove open at the back and the bottom, socket tunnel through its floor,
-    # holder behind it with a clamp-screw pilot from the side
-    hx = CH_W / 2 + CH_WALL
+    # holder behind it with a clamp-screw pilot from above
+    hx = CH_PLUG_W / 2 + CH_WALL
     shell = box(USB_X - hx, USB_X + hx, Y_CH - CH_WALL, DB + 0.01, BOTW + 0.25, CH_TOP + CH_WALL)
     c = c.union(shell.edges("|Y").fillet(1.5))
-    tx0, tx1 = USB_X - USB_H / 2 - SOCK_WALL, USB_X + USB_H / 2 + SOCK_SIDE
-    tz0, tz1 = USB_Z - USB_W / 2 - SOCK_WALL, USB_Z + USB_W / 2 + SOCK_WALL
-    holder = box(tx0, tx1, Y_CH - CH_WALL - SOCK_LEN, Y_CH - CH_WALL + 0.01, tz0, tz1)
+    tx = USB_W / 2 + SOCK_WALL
+    tz0, tz1 = USB_Z - USB_H / 2 - SOCK_WALL, USB_Z + USB_H / 2 + SOCK_SIDE
+    holder = box(USB_X - tx, USB_X + tx, Y_CH - CH_WALL - SOCK_LEN, Y_CH - CH_WALL + 0.01, tz0, tz1)
     c = c.union(holder.edges("|Y").fillet(1.5))
-    w, k = CH_W / 2, CH_CHAMF
-    groove = (cq.Workplane("XY").polyline([(-w, D + 1), (-w, Y_CH + k), (-w + k, Y_CH), (w - k, Y_CH),
-                                           (w, Y_CH + k), (w, D + 1)]).close()
-              .extrude(CH_TOP + 6).translate((USB_X, 0, -6)))
-    groove = groove.intersect(box(USB_X - w, USB_X + w, Y_CH - 1, D + 2, -8, CH_TOP).edges("|Y").fillet(2.5))
-    c = c.cut(groove)
-    c = c.cut(rrect_y(USB_X, USB_Z, Y_CH - CH_WALL - SOCK_LEN - 1, Y_CH + 0.01, USB_H, USB_W, SOCK_R))
-    c = c.cut(cyl_x(SOCK_SCREW_Y, USB_Z, USB_X + USB_H / 2 - 0.5, tx1 + 1, PILOT_D / 2))
+    c = c.cut(_groove())
+    c = c.cut(rrect_y(USB_X, USB_Z, Y_CH - CH_WALL - SOCK_LEN - 1, Y_CH + 0.01, USB_W, USB_H, SOCK_R))
+    c = c.cut(cyl_z(USB_X, SOCK_SCREW_Y, USB_Z + USB_H / 2 - 0.5, tz1 + 1, PILOT_D / 2))
     # keyhole slots for hanging on a wall: one pair for each way up. The pair that is on top is
     # the one in use; its slots run up from the entry holes.
     for kx in KEY_X:
@@ -483,6 +496,7 @@ def pcb_to_case(x, y):
 def make_pcb_mock(with_parts=True):
     z0 = H - TOPW - PCB_T
     pcb = box(-PCB_HX, PCB_HX, BTN_Y - PCB_HY, BTN_Y + PCB_HY, z0, H - TOPW)
+    pcb = pcb.union(box(PCB_TAB[0], PCB_TAB[1], BTN_Y, PCB_TAB[2], z0, H - TOPW))
     for x in pin_sites():
         pcb = pcb.cut(cyl_z(x, BTN_Y, z0 - 1, H - TOPW + 1, PCB_HOLE_D / 2))
     if not with_parts:
@@ -496,12 +510,36 @@ def make_pcb_mock(with_parts=True):
         for lx in (-6.25, 6.25):
             for ly in (-2.5, 2.5):
                 pcb = pcb.union(cyl_z(x + lx, BTN_Y + ly, z0 - 1.6, z0, 1.0))
-    # J2 on the top side (body 6.8 x 4.25 x 2.95 incl. tabs) and the mated plug behind it
+    # the headers and, on the top side, their pins with the solder around them
     zt = H - TOPW
-    _, jy_open = pcb_to_case(J2_X, -6.3)
-    pcb = pcb.union(box(J2_X - 3.4, J2_X + 3.4, jy_open - 4.25, jy_open, zt, zt + 2.95))
-    pcb = pcb.union(box(J2_X - 2.9, J2_X + 2.9, jy_open, jy_open + 4.5, zt + 0.05, zt + 3.0))
+    for sx in (-1, 1):
+        x = HDR_CX + sx * HDR_DX
+        pcb = pcb.union(sided(x, sx, 1.5, 4.04, HDR_Y0 - 1.27, HDR_Y0 + 8.89, z0 - 2.54, z0))
+        for i in range(4):
+            y = HDR_Y0 + 2.54 * i
+            pcb = pcb.union(sided(x, sx, -0.32, 10.04, y - 0.32, y + 0.32, z0 - 1.59, z0 - 0.95))
+            pcb = pcb.union(cyl_z(x, y, zt - 0.01, zt + 0.9, 0.85)).union(cyl_z(x, y, z0 - 1.5, zt + 2.6, 0.4))
     return pcb
+
+
+def sided(x, sx, a, b, y0, y1, z0, z1):
+    """A box from a to b away from x, to the left (sx = -1) or to the right (sx = 1)."""
+    return box(min(x + sx * a, x + sx * b), max(x + sx * a, x + sx * b), y0, y1, z0, z1)
+
+
+def make_header_plugs(right=True, wire=6.0):
+    """Ordinary 4-way 2.54 mm sockets (14 mm long) on the headers, and the wires straight behind them."""
+    z0 = H - TOPW - PCB_T
+    out = None
+    for sx in ((-1, 1) if right else (-1,)):
+        x = HDR_CX + sx * HDR_DX
+        p = sided(x, sx, 4.05, 18.05, HDR_Y0 - 1.27, HDR_Y0 + 8.89, z0 - 2.55, z0 - 0.01)
+        for i in range(4):
+            y = HDR_Y0 + 2.54 * i
+            p = p.cut(sided(x, sx, 4.0, 10.1, y - 0.33, y + 0.33, z0 - 1.6, z0 - 0.94))
+            p = p.union(sided(x, sx, 18.0, 18.05 + wire, y - 0.7, y + 0.7, z0 - 2.0, z0 - 0.6))
+        out = p if out is None else out.union(p)
+    return out
 
 
 def make_switch_mocks():

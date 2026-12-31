@@ -2,6 +2,7 @@ import itertools, cadquery as cq
 import scoreboard_case as sc
 p = sc.build(); a = sc.place(p)
 a["pcb"] = sc.make_pcb_mock()
+a["plugs"] = sc.make_header_plugs()
 a["switches"] = sc.make_switch_mocks()
 a["retainers"] = sc.make_retainer_mocks()
 a["socket"] = sc.socket_mock()
@@ -38,13 +39,18 @@ print(f"pairs checked: {n} | interferences: {bad}")
 
 # panel must still slide in and out through the bay with everything installed except the cover
 sweep = sc.box(-sc.PW / 2, sc.PW / 2, sc.LIP_T, sc.DB + 20, sc.B + sc.CLR, sc.B + sc.CLR + sc.PH)
-for k in ("body", "pcb", "switches", "retainers", "cap_left", "cap_right", "bar"):
+for k in ("body", "pcb", "plugs", "switches", "retainers", "cap_left", "cap_right", "bar"):
     try: v = sweep.intersect(a[k]).val().Volume()
     except Exception: v = 0.0
     print(f"panel path vs {k:9s}: {'clear' if v < 1e-3 else f'BLOCKED {v:.2f} mm3'}")
 z_ret = sc.H + sc.PIN_BOT - sc.WASHER_T - sc.HEAD_T
 z_u1 = sc.H - sc.TOPW - sc.PCB_T - 1.75
 print(f"lowest retainer {z_ret:.2f} | U1 underside {z_u1:.2f} | panel top {sc.B + sc.CLR + sc.PH:.2f} | pocket top {sc.Z_PT:.2f}")
+z_hdr = sc.H - sc.TOPW - sc.PCB_T - 2.55
+print(f"lowest header and plug {z_hdr:.2f} | above the panel {z_hdr - (sc.B + sc.CLR + sc.PH):.2f}, above the cover's posts {z_hdr - (sc.Z_PT - 0.5):.2f}")
+for k in ("retainers", "body", "cover", "pcb"):
+    other = a[k] if k != "pcb" else sc.make_pcb_mock(False)
+    print(f"plugs to {k:9s}: {a['plugs'].val().distance(other.val()):.2f} mm")
 leg = 3.5
 print(f"switch leg protrusion below PCB (3.5 mm legs): {leg - (sc.H - sc.RECESS - sc.SW_SEAT - (sc.H - sc.TOPW)) - sc.PCB_T:.2f} mm")
 for k in ("body", "cover", "round_cap", "bar_cap"):

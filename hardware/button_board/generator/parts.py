@@ -16,10 +16,8 @@ PARTS = {
     'SW2': ('Switch:SW_Push', 'Bar left (12x12x7.3)', 'Button_Switch_THT:SW_PUSH-12mm', {}),
     'SW3': ('Switch:SW_Push', 'Bar right (12x12x7.3)', 'Button_Switch_THT:SW_PUSH-12mm', {}),
     'SW4': ('Switch:SW_Push', 'Right (12x12x7.3)', 'Button_Switch_THT:SW_PUSH-12mm', {}),
-    'J1':  ('Connector_Generic:Conn_01x04', 'Solder pads (optional)', 'scoreboard:WirePads_1x04_P2.54mm', {}),
-    'J2':  ('Connector_Generic_MountingPin:Conn_01x04_MountingPin', 'JST-SH 4P to driver GPIO',
-            'Connector_JST:JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal',
-            {'MPN': 'JST SM04B-SRSS-TB or any SH1.0 4P side-entry SMD'}),
+    'J1':  ('Connector_Generic:Conn_01x04', 'Driver board (2.54 mm header)', 'scoreboard:PinHeader_1x04_P2.54mm_Side', {}),
+    'J2':  ('Connector_Generic:Conn_01x04', 'ESP32-C6 (2.54 mm header)', 'scoreboard:PinHeader_1x04_P2.54mm_Side', {}),
 }
 # pin -> net, per part
 NETS = {
@@ -29,7 +27,9 @@ NETS = {
     'SW2': {'1': 'IO1', '2': 'GND'},
     'SW3': {'1': 'IO2', '2': 'GND'},
     'SW4': {'1': 'IO3', '2': 'GND'},
-    'J1': {'1': 'GND', '2': '+3V3', '3': 'SDA', '4': 'SCL'},
-    # same order as the driver board's U8: 1 IO45, 2 IO46, 3 3V3, 4 GND -> pin-1-to-pin-1 cable
-    'J2': {'1': 'SDA', '2': 'SCL', '3': '+3V3', '4': 'GND', 'MP': 'GND'},
+    # one bus on two headers, so either board goes on either one. SCL SDA 3V3 GND is also the order of
+    # the pins 19, 20, 3V3, GND on the ESP32-C6 SuperMini.
+    # The two face away from each other, which is why the numbers run the other way on J1.
+    'J1': {'1': 'SCL', '2': 'SDA', '3': '+3V3', '4': 'GND'},
+    'J2': {'1': 'GND', '2': '+3V3', '3': 'SDA', '4': 'SCL'},
 }

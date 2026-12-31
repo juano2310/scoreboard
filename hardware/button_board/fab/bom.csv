@@ -1,7 +1,7 @@
 Designator,Qty,Value,Footprint,MPN / part,Side,Who fits it
 U1,1,PCA9536,SOIC-8 3.9 mm,PCA9536D (NXP) or PCA9536DR (TI),bottom,fab assembly or hand solder
 C1,1,100nF,0805,100 nF X7R 16 V or higher,bottom,fab assembly or hand solder
-J2,1,JST-SH 4P side entry,SM04B-SRSS-TB,JST SM04B-SRSS-TB or compatible SH1.0 4P horizontal SMD,top,"hand solder, or fab assembly on both sides"
+J1,1,1x4 pin header 2.54 mm,"right-angle, THT","any 2.54 mm 1x4 right-angle male header, plastic 2.5 mm high",bottom,"you, before fitting into the case (driver board)"
+J2,1,1x4 pin header 2.54 mm,"right-angle, THT",same as J1,bottom,"you, only for the optional ESP32-C6"
 SW1 SW2 SW3 SW4,4,12x12x7.3 mm tactile,"THT 4-pin, 12.5 x 5.0 mm legs","any 12x12x7.3 mm 4-pin tact switch, legs 3 mm or longer",top,"you, after fitting into the case"
-J1,1,solder pads (optional),4 SMD pads 2.54 mm,only if you solder wires instead of using J2,bottom,-
-cable,1,JST-SH 4P cable,"1.0 mm pitch, about 200 mm","pin 1 to pin 1 (same direction), e.g. a Qwiic or STEMMA QT cable",-,plugs in
+cable,1,SH1.0 4P plug to 2.54 mm sockets,"about 200 mm","e.g. a Qwiic / STEMMA QT to female jumper cable; connect by the printed names, not by color",-,J1 to the driver board's GPIO connector

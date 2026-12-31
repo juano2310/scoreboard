@@ -183,7 +183,7 @@
       <span class="rd-caps__num">01</span>
       <h3 class="rd-row-text">Board</h3>
       <p>A strip of circuit board under the top wall carries the four switches. One chip reads them over two wires, so the driver board gives up only two pins.</p>
-      <ul><li>243 &times; 13.6 mm, 2 layers</li><li>PCA9536 on I2C, address 0x41</li><li>One 4-pin SH1.0 cable</li></ul>
+      <ul><li>243 &times; 21.2 mm, 2 layers</li><li>PCA9536 on I2C, address 0x41</li><li>Two 4-pin headers, one per ESP32</li></ul>
     </div>
     <div class="rd-caps__item">
       <span class="rd-caps__num">02</span>
@@ -212,9 +212,9 @@
       <dl class="rd-spec flush">
         <div><dt>LED panel</dt><dd>Waveshare RGB-Matrix-P4-64x32, 256 &times; 128 mm, with its power cable</dd></div>
         <div><dt>Driver board</dt><dd>Waveshare ESP32-S3-RGB-Matrix, with its two short M3 screws</dd></div>
-        <div><dt>Button board</dt><dd>243 &times; 13.6 mm, 1.0 mm thick, from the Gerber files</dd></div>
+        <div><dt>Button board</dt><dd>243 &times; 21.2 mm, 1.0 mm thick, from the Gerber files</dd></div>
         <div><dt>Switches</dt><dd>4 &times; tactile, 12 &times; 12 &times; 7.3 mm</dd></div>
-        <div><dt>Button cable</dt><dd>JST-SH 4-pin, pin 1 to pin 1, 200 mm</dd></div>
+        <div><dt>Button cable</dt><dd>SH1.0 4-pin plug to 2.54 mm sockets, 200 mm, and a 4-pin right-angle header</dd></div>
         <div><dt>USB-C ribbon</dt><dd>90-degree plug to "Type-C 3.1 Through" socket, 20 cm</dd></div>
         <div><dt>Screws</dt><dd>8 &times; M3 &times; 10 flat head, 7 &times; M3 &times; 6 button head, 6 &times; M3 washer</dd></div>
         <div><dt>Tripod thread</dt><dd>1/4"-20 heat-set insert, 8.0 mm hole</dd></div>
@@ -231,7 +231,7 @@
         <div><dt>Zigbee clip</dt><dd>Optional, for wireless buttons</dd></div>
         <div><dt>Supports</dt><dd>None</dd></div>
         <div><dt>Bed</dt><dd>270 mm or wider</dd></div>
-        <div><dt>Longest bridge</dt><dd>10.5 mm</dd></div>
+        <div><dt>Longest bridge</dt><dd>14 mm</dd></div>
         <div><dt>Test pieces</dt><dd>Button corner, tripod insert, USB socket, keyhole, ribs and feet</dd></div>
       </dl>
     </div>
@@ -240,11 +240,11 @@
     <span class="rd-section-label">Assemble</span>
     <ol class="steps" style="border-top:0">
       <li><div><span class="rd-row-text">Set the tripod thread</span><p>Press the heat-set insert into the hole in the base.</p></div></li>
-      <li><div><span class="rd-row-text">Solder the switches</span><p>Plug the 4-pin cable into the button board. Hold the board flat under the top wall, push the four switches in from above and solder their legs from inside.</p></div></li>
+      <li><div><span class="rd-row-text">Solder the switches</span><p>Solder the pin header under the button board and plug its cable on. Hold the board flat under the top wall, push the four switches in from above and solder their legs from inside.</p></div></li>
       <li><div><span class="rd-row-text">Fit the buttons</span><p>Drop in the two round buttons and the bar. Fix each guide pin from inside with a washer and an M3 &times; 6 screw.</p></div></li>
       <li><div><span class="rd-row-text">Power the panel</span><p>Take the four magnetic feet off the panel and put the driver board on its input connector. With USB unplugged, push the panel's own power cable into the VCC / GND socket in the middle of its back. Red goes to the driver board's 5V post, black to GND. The wrong way round can destroy the panel. Without this cable the colours come out wrong.</p></div></li>
-      <li><div><span class="rd-row-text">Slide in the panel</span><p>Slide the panel in from behind and plug the 4-pin button cable into the driver board's GPIO connector.</p></div></li>
-      <li><div><span class="rd-row-text">Clamp the USB-C socket</span><p>Push the socket into the tunnel in the back plate from inside, long side upright, until its face is level with the floor of the groove. Tighten the M3 &times; 6 screw in the side of the holder and plug the ribbon into the driver board's USB port.</p></div></li>
+      <li><div><span class="rd-row-text">Slide in the panel</span><p>Slide the panel in from behind and plug the button cable into the driver board's GPIO connector.</p></div></li>
+      <li><div><span class="rd-row-text">Clamp the USB-C socket</span><p>Push the socket into the tunnel in the back plate from inside, long side level, until its face is level with the floor of the groove. Tighten the M3 &times; 6 screw in the top of the holder and plug the ribbon into the driver board's USB port.</p></div></li>
       <li><div><span class="rd-row-text">Close the back</span><p>Eight M3 &times; 10 screws, with the groove pointing down or up. Then push the four feet into the base.</p></div></li>
     </ol>
   </div>
@@ -275,7 +275,7 @@
       <a class="rd-button" href="%REPO%#wireless-buttons">How to connect it</a>
       <span class="rd-status rd-status--alert install__note">Not yet tried on the board</span>
     </div>
-    <p style="padding:0 var(--rd-space-5);color:var(--rd-muted);max-width:46em">Give each player a button. An ESP32-C6 SuperMini on the driver board's GPIO connector lets up to six Zigbee buttons keep score, with no hub and no Wi-Fi. It sits in a printed clip on the back plate. It is written for the Sonoff SNZB-01: one press scores, a long one takes the last score back. "Install over USB" above also puts the firmware on that board.</p>
+    <p style="padding:0 var(--rd-space-5);color:var(--rd-muted);max-width:46em">Give each player a button. An ESP32-C6 SuperMini on the button board's second header lets up to six Zigbee buttons keep score, with no hub and no Wi-Fi. It sits in a printed clip on the back plate. It is written for the Sonoff SNZB-01: one press scores, a long one takes the last score back. "Install over USB" above also puts the firmware on that board.</p>
   </div>
 </section>
 

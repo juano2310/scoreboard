@@ -60,7 +60,7 @@ export async function start(api) {
   const coverPivot = new T.Group(); coverPivot.position.set(0, 0, H / 2); box.add(coverPivot);
   const cover = new T.Mesh(gCover, bodyMat); cover.position.set(0, 0, -H / 2); coverPivot.add(cover);
   // the socket's dark mouth at the floor of the groove
-  const socket = new T.Mesh(new T.BoxGeometry(6.8, 13, 12.5), mat(0x101010, .3, .6)); socket.position.set(0, 36.5 - 6.4, 20 - H / 2); coverPivot.add(socket);
+  const socket = new T.Mesh(new T.BoxGeometry(12.5, 13, 6.8), mat(0x101010, .3, .6)); socket.position.set(0, 36.5 - 6.4, 25 - H / 2); coverPivot.add(socket);
 
   const caps = [-RB_X, 0, RB_X].map((x, i) => {
     const m = new T.Mesh(i === 1 ? gBar : gRound, i === 1 ? barMat : capMat);
@@ -71,6 +71,7 @@ export async function start(api) {
   panel.position.set(0, (PANEL.y0 + PANEL.y1) / 2, PANEL.z0 + PANEL.h / 2); box.add(panel);
   const pcb = new T.Mesh(new T.BoxGeometry(243, 13.6, 1), mat(0x0c0c0c, .3, .2));
   pcb.position.set(0, BTN_Y, H - 5.8 - .5); box.add(pcb);
+  const tab = new T.Mesh(new T.BoxGeometry(13.6, 7.6, 1), pcb.material); tab.position.set(80, 6.8 + 3.8, 0); pcb.add(tab);   // carries the two headers
 
   // the display: one round dot per LED, lit from the firmware's 64 x 32 picture
   const data = new Uint8Array(64 * 32 * 4);

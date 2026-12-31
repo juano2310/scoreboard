@@ -18,6 +18,11 @@ THICK = 1.0
 SW_X = {'SW1': -104.0, 'SW2': -40.0, 'SW3': 40.0, 'SW4': 104.0}
 HOLES = [-116.0, -92.0, -56.0, 56.0, 92.0, 116.0]   # cap guide pins, d 6.0 NPTH
 HOLE_D = 6.0
+# the tab at the back that carries the two 4-pin headers. Their pins end in the pocket that the case has
+# in its top wall there (case X 74.5 to 85.5, Y 24.4 to 37), and their plugs lie along the board
+TAB_X0, TAB_X1, TAB_Y = 73.2, 86.8, -14.4
+HDR_X = {'J1': 77.5, 'J2': 82.5}            # J1 opens to the left, J2 to the right
+HDR_Y = -5.38                               # the GND row; 3V3, SDA and SCL follow every 2.54 mm to the back
 
 board = pcbnew.NewBoard(PCB)
 ds = board.GetDesignSettings()
@@ -43,21 +48,12 @@ def netof(name): return NET[name if name in ('GND', '+3V3') else '/' + name]
 LIBDIR = f'{PRJ}/scoreboard.pretty'
 os.makedirs(LIBDIR, exist_ok=True)
 
-def make_wirepads():
-    fp = pcbnew.FOOTPRINT(board)
-    fp.SetFPID(pcbnew.LIB_ID('scoreboard', 'WirePads_1x04_P2.54mm'))
-    fp.SetAttributes(pcbnew.FP_SMD)
-    for i in range(4):
-        pad = pcbnew.PAD(fp)
-        pad.SetNumber(str(i + 1)); pad.SetAttribute(pcbnew.PAD_ATTRIB_SMD)
-        pad.SetShape(pcbnew.PAD_SHAPE_ROUNDRECT); pad.SetRoundRectRadiusRatio(0.2)
-        pad.SetSize(VECTOR2I(mm(1.7), mm(2.6)))
-        ls = pcbnew.LSET(); ls.AddLayer(pcbnew.F_Cu); ls.AddLayer(pcbnew.F_Mask)
-        pad.SetLayerSet(ls)
-        pad.SetPos0(VECTOR2I(mm(-3.81 + 2.54 * i), 0)); pad.SetPosition(VECTOR2I(mm(-3.81 + 2.54 * i), 0))
-        fp.Add(pad)
-    fp.Reference().SetText('J**'); fp.Value().SetText('WirePads_1x04_P2.54mm')
-    return fp
+def write_header():
+    """KiCad's right-angle 1x04 header, without the silkscreen of the pins: they reach over the board's edge."""
+    src = '/usr/share/kicad/footprints/Connector_PinHeader_2.54mm.pretty/PinHeader_1x04_P2.54mm_Horizontal.kicad_mod'
+    keep = [l for l in open(src) if not (l.lstrip().startswith('(fp_line') and '"F.SilkS"' in l)]
+    name = 'PinHeader_1x04_P2.54mm_Side'
+    open(f'{LIBDIR}/{name}.kicad_mod', 'w').write(''.join(keep).replace('PinHeader_1x04_P2.54mm_Horizontal"', name + '"', 1))
 
 def make_pinhole():
     fp = pcbnew.FOOTPRINT(board)
@@ -72,9 +68,8 @@ def make_pinhole():
     fp.Reference().SetText('H**'); fp.Value().SetText('PinHole_6.0mm_NPTH')
     return fp
 
-for maker in (make_wirepads, make_pinhole):
-    f = maker()
-    pcbnew.FootprintSave(LIBDIR, f)
+write_header()
+pcbnew.FootprintSave(LIBDIR, make_pinhole())
 
 def load(fpid):
     lib, name = fpid.split(':')
@@ -105,8 +100,10 @@ for ref, cx in SW_X.items():
     else:            place(ref, cx + 6.25, 2.5, 180)
 place('U1', 68.0, 0.0, 0, bottom=True)
 place('C1', 68.0, 4.6, 180, bottom=True)
-place('J1', 80.0, 4.2, 0, bottom=True)
-place('J2', 80.0, -3.725, 180)      # top side, cable entry faces the back edge, pin 1 on the right
+# headers on the underside, bodies outwards. Seen from below they are the same part turned half a turn,
+# so pin 1 is at the back on J1 and at the front on J2: the rows line up by net, not by number
+place('J1', HDR_X['J1'], HDR_Y - 3 * 2.54, 180, bottom=True)
+place('J2', HDR_X['J2'], HDR_Y, 0, bottom=True)
 
 for i, hx in enumerate(HOLES):
     fp = load('scoreboard:PinHole_6.0mm_NPTH')
@@ -122,7 +119,7 @@ def padpos(ref, num, which=0):
 
 U1p = {n: padpos('U1', n) for n in '12345678'}
 print('U1 pads:', {k: (round(v[0], 3), round(v[1], 3)) for k, v in U1p.items()})
-print('C1 pads:', padpos('C1', '1'), padpos('C1', '2'), ' J1:', [padpos('J1', str(i)) for i in range(1, 5)])
+print('C1 pads:', padpos('C1', '1'), padpos('C1', '2'), ' J1:', [padpos('J1', str(i)) for i in range(1, 5)], ' J2:', [padpos('J2', str(i)) for i in range(1, 5)])
 
 # ---------------- tracks ----------------
 def track(pts, net, w=0.25, layer=pcbnew.B_Cu):
@@ -145,26 +142,24 @@ print('switch signal pads:', sw1, sw2, sw3, sw4)
 track([p['1'], (64.0, p['1'][1]), (64.0 - (5.8 - p['1'][1]), 5.8), (sw1[0], 5.8), sw1], '/IO0')
 track([p['2'], (64.3, p['2'][1]), (64.3 - (5.05 - p['2'][1]), 5.05), (sw2[0], 5.05), sw2], '/IO1')
 track([p['3'], (64.6, p['3'][1]), (64.6 - (4.3 - p['3'][1]), 4.3), (sw3[0], 4.3), sw3], '/IO2')
-track([p['5'], (72.3, p['5'][1]), (72.3 + (p['5'][1] + 5.0), -5.0), (sw4[0], -5.0), sw4], '/IO3')
-j = {i: padpos('J1', str(i)) for i in range(1, 5)}
-track([p['6'], (j[4][0], p['6'][1]), j[4]], '/SCL')
-track([p['7'], (j[3][0], p['7'][1]), j[3]], '/SDA')
-track([p['8'], (j[2][0], p['8'][1]), j[2]], '+3V3', w=0.4)
+# IO3 crosses over the bus on the top side, between the headers and the guide pin hole
+via(72.2, p['5'][1], '/IO3'); track([p['5'], (72.2, p['5'][1])], '/IO3')
+track([(72.2, p['5'][1]), (72.2 + (p['5'][1] + 3.65), -3.65), (96.6, -3.65), sw4], '/IO3', layer=pcbnew.F_Cu)
+# the bus: from the expander past J1's outer side to its pins, then straight across to J2
+j1 = {P.NETS['J1'][str(i)]: padpos('J1', str(i)) for i in range(1, 5)}
+j2 = {P.NETS['J2'][str(i)]: padpos('J2', str(i)) for i in range(1, 5)}
+for n in j1: assert abs(j1[n][1] - j2[n][1]) < 1e-6, n
+track([p['6'], (74.5, p['6'][1]), (74.5, j1['SCL'][1]), j1['SCL'], j2['SCL']], '/SCL')
+track([p['7'], (75.1, p['7'][1]), (75.1, j1['SDA'][1]), j1['SDA'], j2['SDA']], '/SDA')
+track([p['8'], (75.8, p['8'][1]), (75.8, j1['+3V3'][1]), j1['+3V3']], '+3V3', w=0.4)
+track([j1['+3V3'], j2['+3V3']], '+3V3', w=0.8)        # the ESP32-C6 draws its current through here
+track([j1['GND'], j2['GND']], 'GND', w=0.8)
 c1v = padpos('C1', '1'); c1g = padpos('C1', '2')
 track([(70.0, p['8'][1]), (70.0, c1v[1]), c1v], '+3V3', w=0.4)
 track([p['4'], (62.8, p['4'][1])], 'GND', w=0.4)
 via(62.8, p['4'][1], 'GND')
 track([c1g, (66.0, c1g[1])], 'GND', w=0.4)
 via(65.6, c1g[1] + 0.9, 'GND'); track([(66.0, c1g[1]), (65.6, c1g[1] + 0.9)], 'GND', w=0.4)
-
-# J2 (JST-SH on the top side) joins the bus: F.Cu up from its pads, vias onto the B.Cu traces
-j2 = {n: padpos('J2', n) for n in '1234'}
-print('J2 pads:', j2)
-track([j2['2'], (j2['2'][0], -0.635)], '/SCL', layer=pcbnew.F_Cu); via(j2['2'][0], -0.635, '/SCL')
-track([j2['3'], (j2['3'][0], 2.4)], '+3V3', w=0.4, layer=pcbnew.F_Cu); via(j2['3'][0], 2.4, '+3V3')
-track([(j2['3'][0], 2.4), (j[2][0], 2.4)], '+3V3', w=0.4)
-track([j2['1'], (j2['1'][0], 2.0)], '/SDA', layer=pcbnew.F_Cu); via(j2['1'][0], 2.0, '/SDA')
-track([(j2['1'][0], 2.0), (j[3][0], 2.0)], '/SDA')
 
 # KiCad 7 treats duplicated pad numbers as separate pads: join each switch's two signal pads
 for ref, net in (('SW1', '/IO0'), ('SW2', '/IO1'), ('SW3', '/IO2'), ('SW4', '/IO3')):
@@ -214,8 +209,12 @@ def edge_arc(c, r, a0):
     pts = [(c[0] + r * math.cos(math.radians(a)), c[1] + r * math.sin(math.radians(a))) for a in (a0, a0 + 45, a0 + 90)]
     s.SetArcGeometry(V(*pts[0]), V(*pts[1]), V(*pts[2]))
     s.SetLayer(pcbnew.Edge_Cuts); s.SetWidth(mm(0.1)); board.Add(s)
-R = 1.0; X, Y = BOARD_X, BOARD_Y
-edge_line((-X + R, -Y), (X - R, -Y)); edge_line((X, -Y + R), (X, Y - R))
+R = 1.0; X, Y = BOARD_X, BOARD_Y; A0, A1, AY = TAB_X0, TAB_X1, TAB_Y
+edge_line((-X + R, -Y), (A0 - R, -Y)); edge_arc((A0 - R, -Y - R), R, 0)                  # back edge up to the tab
+edge_line((A0, -Y - R), (A0, AY + R)); edge_arc((A0 + R, AY + R), R, 180)
+edge_line((A0 + R, AY), (A1 - R, AY)); edge_arc((A1 - R, AY + R), R, 270)
+edge_line((A1, AY + R), (A1, -Y - R)); edge_arc((A1 + R, -Y - R), R, 90)
+edge_line((A1 + R, -Y), (X - R, -Y)); edge_line((X, -Y + R), (X, Y - R))
 edge_line((X - R, Y), (-X + R, Y)); edge_line((-X, Y - R), (-X, -Y + R))
 edge_arc((X - R, -Y + R), R, 270); edge_arc((X - R, Y - R), R, 0)
 edge_arc((-X + R, Y - R), R, 90); edge_arc((-X + R, -Y + R), R, 180)
@@ -225,7 +224,7 @@ for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
     z = pcbnew.ZONE(board)
     z.SetLayer(layer); z.SetNet(NET['GND'])
     o = z.Outline(); o.NewOutline()
-    for (x, y) in ((-X, -Y), (X, -Y), (X, Y), (-X, Y)):
+    for (x, y) in ((-X, -Y), (A0, -Y), (A0, AY), (A1, AY), (A1, -Y), (X, -Y), (X, Y), (-X, Y)):
         o.Append(mm(OX + x), mm(OY + y))
     z.SetLocalClearance(mm(0.3)); z.SetMinThickness(mm(0.25))
     z.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL)
@@ -242,23 +241,29 @@ def txt(s, x, y, layer, size=1.0, rot=0, th=0.15):
 txt('L', -120.2, -4.9, pcbnew.F_SilkS, 1.0); txt('R', 120.2, -4.9, pcbnew.F_SilkS, 1.0)
 txt('L', -120.2, -4.9, pcbnew.B_SilkS, 1.0); txt('R', 120.2, -4.9, pcbnew.B_SilkS, 1.0)
 txt('TOP: switches this side', 0, 0, pcbnew.F_SilkS, 1.0)
-for i, name in enumerate(('GND', '3V3', 'SDA', 'SCL')):
-    txt(name, j[i + 1][0], 6.15, pcbnew.B_SilkS, 0.8, th=0.12)
-txt('SDA=IO45 SCL=IO46', 82.5, -4.6, pcbnew.B_SilkS, 0.8, th=0.12)
-txt('PCA9536 0x41', 66.0, -4.6, pcbnew.B_SilkS, 0.8, th=0.12)
-txt('SCOREBOARD BUTTONS v2', 0, -4.6, pcbnew.B_SilkS, 1.0)
-txt('J2 on top: SH1.0 cable to driver GPIO', 26.0, -4.6, pcbnew.B_SilkS, 0.8, th=0.12)
-txt('GPIO', 86.6, -4.4, pcbnew.F_SilkS, 0.8, th=0.12)
+for name in ('GND', '3V3', 'SDA', 'SCL'):       # between the headers, for both of them
+    for layer in (pcbnew.F_SilkS, pcbnew.B_SilkS):
+        txt(name, sum(HDR_X.values()) / 2, j1['+3V3' if name == '3V3' else name][1], layer, 0.8, th=0.12)
+txt('J1 DRIVER', 76.6, -2.7, pcbnew.B_SilkS, 0.8, th=0.12)
+txt('J2 ESP32-C6', 85.7, -2.7, pcbnew.B_SilkS, 0.8, th=0.12)
+txt('DRIVER: SDA=IO45 SCL=IO46', 81.5, 3.8, pcbnew.B_SilkS, 0.8, th=0.12)
+txt('ESP32-C6: SDA=20 SCL=19', 81.5, 5.3, pcbnew.B_SilkS, 0.8, th=0.12)
+txt('PCA9536 0x41', 62.4, -5.2, pcbnew.B_SilkS, 0.8, th=0.12)
+txt('SCOREBOARD BUTTONS v3', 0, -4.6, pcbnew.B_SilkS, 1.0)
+txt('J1 AND J2 ARE THE SAME BUS', 22.0, -4.6, pcbnew.B_SilkS, 0.8, th=0.12)
 for ref, fp in FP.items():
     fp.Reference().SetTextSize(VECTOR2I(mm(0.8), mm(0.8))); fp.Reference().SetTextThickness(mm(0.12))
     fp.Value().SetVisible(False)
 for ref in SW_X:
     FP[ref].Reference().SetPosition(V(SW_X[ref], -1.0 if ref != 'SW4' else 1.0))
 FP['U1'].Reference().SetPosition(V(68.0, -3.3)); FP['C1'].Reference().SetPosition(V(64.6, 4.6))
-FP['J1'].Reference().SetPosition(V(86.2, 4.2))
-FP['J2'].Reference().SetPosition(V(73.6, -4.4))
+for ref in HDR_X: FP[ref].Reference().SetVisible(False)      # the text next to them says more
 
 filler = pcbnew.ZONE_FILLER(board)
 filler.Fill(board.Zones())
+pcbnew.SaveBoard(PCB, board)
+# fill once more from the saved file: the holes without copper are only cut out of the pours after a reload
+board = pcbnew.LoadBoard(PCB)
+pcbnew.ZONE_FILLER(board).Fill(board.Zones())
 pcbnew.SaveBoard(PCB, board)
 print('saved', PCB)

@@ -84,22 +84,24 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 | 1 | Waveshare ESP32-S3-RGB-Matrix | Driver board, plugs onto the panel's input connector. Keep the two short M3 screws from its box, for the power cable |
 | 1 | Button board | `hardware/button_board/fab/gerbers_scoreboard_buttons.zip`, 2 layers, **1.0 mm thick** |
 | 4 | Tactile switch, 12 x 12 x 7.3 mm | Soldered to the button board |
-| 1 | JST-SH 4-pin cable, 1.0 mm pitch, 200 mm | Pin 1 to pin 1, as Qwiic and STEMMA QT cables are |
+| 1 | 4-pin right-angle pin header, 2.54 mm pitch | On the button board, for the driver board. One more for the ESP32-C6 |
+| 1 | Cable: SH1.0 4-pin plug to four 2.54 mm sockets, 200 mm | From the driver board's GPIO connector to the button board. Sold as Qwiic or STEMMA QT to female jumper wires |
 | 1 | USB-C ribbon extension, 20 cm | 90-degree plug to female "Type-C 3.1 Through" socket. The one in Tap Deck and Open Clock |
+| 1 | USB-C cable or adapter, angled "up / down" | Its cable leaves across the flat side of the plug. Head up to 14 mm wide, standing out 9 mm or less |
 | 8 | M3 x 10 flat-head screw | Back plate, into the plastic |
 | 7 | M3 x 6 button-head screw | 6 button pins, 1 socket clamp |
 | 6 | M3 washer, 7 mm across, 0.5 mm thick | Under the button pin screws |
 | 1 | 1/4"-20 heat-set insert | Tripod thread, 8.0 mm hole |
-| 1 | ESP32-C6 SuperMini | Optional, for wireless buttons. Also `zigbee_clip.stl`, one more M3 x 6 screw and a thin cable tie. See [Wireless buttons](#wireless-buttons) |
+| 1 | ESP32-C6 SuperMini | Optional, for wireless buttons. Also `zigbee_clip.stl`, one more pin header, four wires with 2.54 mm sockets, one more M3 x 6 screw and a thin cable tie. See [Wireless buttons](#wireless-buttons) |
 | 4 | Clear silicone push-in "tusk" feet, 5 mm size | 8.5 mm head, 3 mm thick, 7.5 mm barbed stem. The ones on the screw dispenser and Tap Deck |
 
 ## The case
 
 ![The back, with the cable groove down and with the plate turned so it points up](docs/img/back.png)
 
-The USB-C socket faces out of the back and sits at the floor of a groove, 11 mm wide and 9.5 mm
-deep, that runs to the edge. An angled plug whose head stands out 9 mm or less sits inside it, so
-the case hangs flat on a wall. The back plate fits both ways up: turned, the groove points up and
+The USB-C socket faces out of the back, long side level, and sits at the floor of a groove 9.5 mm deep
+that runs to the edge. The groove is 16 mm wide around the plug and 11 mm where the cable leaves. A plug
+of the "up / down" angled kind sits inside it, so the case hangs flat on a wall. The back plate fits both ways up: turned, the groove points up and
 the buttons stay on top. Each way has its own pair of keyholes, 100 mm apart.
 
 The socket slides in a tunnel and an M3 x 6 screw clamps it. One up to about 13 mm long goes all
@@ -129,20 +131,28 @@ that the LED panel can still slide in.
 ## The button board
 
 The driver board has two free pins, GPIO45 and GPIO46, on a 4-pin connector. The four switches
-(one under each round button, two under the bar) solder to a 243 x 13.6 mm strip under the top
-wall. A PCA9536 on it reads them over I2C at address 0x41, through one cable.
+(one under each round button, two under the bar) solder to a 243 x 21.2 mm board under the top
+wall. A PCA9536 on it reads them over I2C at address 0x41.
+
+The board is also the splitter for that connector. It has two 4-pin headers on the same four lines: J1 for
+the cable from the driver board and J2 for the optional ESP32-C6. They lie flat under the board and face
+left and right, so ordinary 2.54 mm sockets fit above the LED panel.
+
+![How the buttons, the switches and the board fit in the top wall](docs/img/button-assembly.png)
 
 GPIO46 is a strapping pin and must not be pulled up at reset, so the board has no pull-up resistors.
 The firmware switches on the ESP32's own and runs the bus at 50 kHz.
 
 Order it 1.0 mm thick: with a 1.6 mm board the screws under it hang into the path the LED panel
-slides through.
+slides through. `sh hardware/button_board/generator/build.sh` rebuilds the schematic, the board and the Gerber
+files, and stops if a design rule or a connection is wrong.
 
 ## Assembly
 
 1. Press the tripod insert into the hole in the base.
-2. Plug the 4-pin cable into the button board. Hold the board flat under the top wall, push the four
-   switches in from above and solder their legs from inside.
+2. Solder the pin headers under the button board, bodies flat against it and pins pointing outwards, and
+   cut any end that stands out more than 3 mm on the top side. Plug the driver board's cable onto J1. Hold the board flat
+   under the top wall, push the four switches in from above and solder their legs from inside.
 3. Drop in the two round buttons and the bar. Fix each guide pin from inside with a washer and an
    M3 x 6 screw.
 4. Take the four magnetic feet off the panel's corners, then put the driver board on the panel's
@@ -151,9 +161,9 @@ slides through.
    the middle of the panel's back. Screw the red wires to the driver board's **5V** post and the black
    wires to its **GND** post. Check that 5V goes to VCC and GND to GND: the wrong way round can
    destroy the panel.
-6. Slide the panel in from behind. Plug the 4-pin button cable into the driver board's GPIO connector.
-7. Push the USB-C socket into the tunnel in the back plate from inside, long side upright, and
-   tighten the M3 x 6 screw in the side of the holder. Plug the ribbon into the driver board. Either
+6. Slide the panel in from behind. Plug the button board's cable into the driver board's GPIO connector.
+7. Push the USB-C socket into the tunnel in the back plate from inside, long side level, and
+   tighten the M3 x 6 screw in the top of the holder. Plug the ribbon into the driver board. Either
    USB-C port powers it, the one marked USB also takes new firmware.
 8. Close the back with eight M3 x 10 screws, groove down or groove up.
 9. Push the four feet into the holes in the base from underneath until the heads sit flat. Their barbs
@@ -167,22 +177,25 @@ glows, on the little power that reaches it through the data pins.
 Optional: an ESP32-C6 SuperMini lets Zigbee buttons keep score, up to six of them. The scoreboard is
 the whole Zigbee network, so no hub and no Wi-Fi is needed.
 
-![Four wires between the driver board's GPIO connector and the ESP32-C6](docs/img/zigbee-wiring.png)
+![The driver board on header J1 of the button board, the ESP32-C6 on header J2](docs/img/zigbee-wiring.png)
 
-| Driver board, GPIO connector | ESP32-C6 SuperMini |
-|---|---|
-| IO45 | 20 |
-| IO46 | 19 |
-| 3V3 | 3V3 |
-| GND | GND |
+| Driver board, GPIO connector | Button board, J1 and J2 | ESP32-C6 SuperMini |
+|---|---|---|
+| IO46 | SCL | 19 |
+| IO45 | SDA | 20 |
+| 3V3 | 3V3 | 3V3 |
+| GND | GND | GND |
 
 1. **Put the firmware on the ESP32-C6 first, over USB, before it is wired up.** The installer on the web
    site finds out which of the two boards is plugged in. From then on leave its USB empty while it is
    connected to the scoreboard: both would feed its 3.3 V.
-2. Connect the four wires with the power off. Go by the printed names: a ready-made SH1.0 cable has its
-   colors in another order than this connector.
-3. With the button board: solder the ESP32-C6 to the four spare pads on that board, marked SDA, SCL, 3V3
-   and GND, and leave the one cable to the GPIO connector as it is. Both boards share the wires.
+2. With the power off, solder four wires with 2.54 mm sockets to the ESP32-C6 and plug them onto header J2
+   of the button board. The pins are in the same order on both: 19, 20, 3V3, GND.
+3. Check the driver board's cable on J1. Go by the printed names: a ready-made SH1.0 cable has its colors
+   in another order than this connector, and swapping 3V3 and GND can destroy all three boards. J1 and J2
+   are the same four lines, so either board works on either header. Without the button board, the four
+   wires can go straight from the driver board to the ESP32-C6. Button board v2 has no headers: solder the
+   ESP32-C6 to its four spare pads.
 4. Clip it to the back plate, as below.
 5. On the scoreboard, hold the bar for the menu and choose ADD BUTTON, or use the app. The display counts
    down from 60.
@@ -195,8 +208,8 @@ the whole Zigbee network, so no hub and no Wi-Fi is needed.
 seen from inside with the plate the way it will be fitted, the outer one of the lower ribs on the driver
 board's side. All the ribs are the same, so it fits a plate that is printed already, and either way up. Fix
 it with an M3 x 6 screw from the side. The board drops in from above, USB up, components towards the plate
-and without pin headers. Boards from 22.5 to 27 mm long and 18 mm wide fit. Make the wires about 120 mm
-long, so the plate can be opened and laid down (200 mm to the pads of the button board), and tie them to
+and without pin headers. Boards from 22.5 to 27 mm long and 18 mm wide fit. Make the wires about 200 mm
+long, so the plate can be opened and laid down, lead them from J2 over the rib next to it, and tie them to
 the tab: the tie takes the pull, not the solder joints.
 
 The first one is the left button, the second the right one, the third the bar. The app changes that, shows
