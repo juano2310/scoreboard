@@ -16,6 +16,7 @@ on:
     branches: [main]
     paths:
       - "firmware/scoreboard/**"
+      - "firmware/zigbee/**"
   pull_request:
     paths:
       - "firmware/**"
@@ -41,7 +42,9 @@ env:
   LIB_HUB75: "mrcodetastic/ESP32-HUB75-MatrixPanel-DMA 188c77b00aeb6f70a3398eb20d8a1b3c006ff9bb"
   LIB_GFX: "adafruit/Adafruit-GFX-Library b64896f02d55c56e97f10842d90bf1584d2f235e"
   LIB_BUSIO: "adafruit/Adafruit_BusIO 3b8364267c3ee6e16bad91bc2101aefbd5b5915f"
+  LIB_NIMBLE: "h2zero/NimBLE-Arduino 68e9e08d94bedf3730345c802dc9db049a9905a8"   # 2.6.1
   FQBN: "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB"
+  FQBN_ZIGBEE: "esp32:esp32:esp32c6:CDCOnBoot=cdc,FlashSize=4M,ZigbeeMode=zczr,PartitionScheme=zigbee_zczr"
 
 jobs:
   check:
@@ -104,7 +107,7 @@ jobs:
           arduino-cli core update-index
           arduino-cli core install "esp32:esp32@$ESP32_CORE"
           mkdir -p ~/Arduino/libraries
-          for lib in "$LIB_HUB75" "$LIB_GFX" "$LIB_BUSIO"; do
+          for lib in "$LIB_HUB75" "$LIB_GFX" "$LIB_BUSIO" "$LIB_NIMBLE"; do
             set -- $lib
             git clone --quiet "https://github.com/$1.git" ~/Arduino/libraries/"$(basename "$1")"
             git -C ~/Arduino/libraries/"$(basename "$1")" checkout --quiet "$2"
@@ -114,10 +117,10 @@ jobs:
         env:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
-          sketch=firmware/scoreboard
-          sed -i "s/^#define FW_VERSION .*/#define FW_VERSION \"$VERSION\"/" "$sketch/version.h"
-          arduino-cli compile --fqbn "$FQBN" --warnings default --build-path "$RUNNER_TEMP/build" "$sketch"
-          python3 tools/pack_firmware.py "$VERSION" "$RUNNER_TEMP/build" dist
+          sed -i "s/^#define FW_VERSION .*/#define FW_VERSION \"$VERSION\"/" firmware/scoreboard/version.h firmware/zigbee/version.h
+          arduino-cli compile --fqbn "$FQBN" --warnings default --build-path "$RUNNER_TEMP/build" firmware/scoreboard
+          arduino-cli compile --fqbn "$FQBN_ZIGBEE" --warnings default --build-path "$RUNNER_TEMP/build-zigbee" firmware/zigbee
+          python3 tools/pack_firmware.py "$VERSION" "$RUNNER_TEMP/build" "$RUNNER_TEMP/build-zigbee" dist
 
       - uses: actions/upload-artifact@v7
         with:
@@ -153,7 +156,11 @@ jobs:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
           cat > notes.md <<'NOTES'
-          **Install:** https://juano2310.github.io/scoreboard/#build in Chrome or Edge, with the driver board on USB. Or flash `scoreboard-full.bin` at address 0.
+          **Update:** in the app, https://juano2310.github.io/scoreboard/app/, over Bluetooth. This works from version 0.1.1 on.
+
+          **First install:** https://juano2310.github.io/scoreboard/#build in Chrome or Edge, with the driver board on USB. Or flash `scoreboard-full.bin` at address 0.
+
+          **Zigbee board (ESP32-C6, optional):** the same page, with that board on USB. Or flash `scoreboard-zigbee-full.bin` at address 0.
 
           **Also here:** the print files of the case and the Gerbers of the button board, as they were when this firmware was built.
           NOTES

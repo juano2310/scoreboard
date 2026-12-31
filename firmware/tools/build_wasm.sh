@@ -10,5 +10,5 @@ FLAGS=""
 for e in $EXPORTS; do FLAGS="$FLAGS -Wl,--export=$e"; done
 clang --target=wasm32 -O2 -nostdlib -ffreestanding -fno-exceptions -fno-rtti -fno-builtin \
   -Wl,--no-entry -Wl,--strip-all -Wl,--export=__heap_base $FLAGS \
-  -o "$OUT" scoreboard/src/core/sb_core.cpp -x c tools/wasm_shim.c
+  -o "$OUT" scoreboard/src/core/sb_core.cpp scoreboard/src/core/sb_draw.cpp scoreboard/src/core/sb_saver.cpp -x c tools/wasm_shim.c
 ls -l "$OUT" | awk '{print "scoreboard.wasm", $5, "bytes"}'

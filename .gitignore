@@ -9,4 +9,5 @@ fp-info-cache
 .DS_Store
 # put there by the Pages workflow from the latest release
 site/firmware/
+site/app/
 dist/

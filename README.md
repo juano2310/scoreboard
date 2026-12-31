@@ -15,9 +15,12 @@ By [Risso Design](https://rissodesign.com/).
 | Part | State |
 |---|---|
 | Rules core, 35 sports | Written. 205 rule checks pass on a PC |
-| Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7) and is released by GitHub Actions. **Not yet run on the board** |
+| Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7) and is released by GitHub Actions. Runs on the driver board and lights the LED panel (December 2026). **The buttons are not yet tested** |
+| App (Flutter) | Written: live display, the three buttons, sports, settings and firmware updates over Bluetooth. **Not yet tried on the board** |
+| Wireless buttons | Firmware for an ESP32-C6 with Zigbee, written for Sonoff SNZB-01 buttons. Compiles, and its tests pass on a PC. **Not yet tried on a board or with a button** |
+| Screen savers | Written, and tested on a PC. **Not yet tried on the board, and neither is its Wi-Fi** |
 | Web site | Built. A 3D scoreboard made from the CAD parts, its display lit by the rules core running as WebAssembly |
-| Case | Modelled and checked for collisions in CAD, both ways up. **Not yet printed** |
+| Case | Modelled and checked for collisions in CAD, both ways up. A first body was printed in December 2026: its square side ribs sagged, so the ribs now have 45 degree sides. **The new body is not yet printed** |
 | Button board | Laid out, DRC clean. First boards ordered in December 2026, black mask. **Not yet tested** |
 | Sound | The core decides when to beep. The driver board's codec is not wired up yet |
 
@@ -27,21 +30,60 @@ from the socket to the driver board (20 cm should cover it).
 
 ## How it is played
 
-| Button | Press | Hold |
-|---|---|---|
-| Left, right | Scores for that side | Takes the last score back (16 steps) |
-| Bar | Starts and stops the clock. In baseball, an out | Opens the menu |
+| Button | Press | Two quick presses | Hold |
+|---|---|---|---|
+| Left, right | Scores for that side | Takes a point off that side | Takes the last score back, whoever scored (16 steps) |
+| Bar | Starts and stops the clock. In baseball, an out | Starts the [screen saver](#the-screen-saver) | Opens the menu |
+
+A point counts a third of a second after the press, in case a second press follows. Until then the score of that
+side is darker. The bar does not wait: if a second press follows, what the first one did is taken back, so a clock
+that ran runs on. For two real points, or two outs, leave a little more time between the presses.
 
 In the menu the side buttons move, the bar chooses, and holding the bar leaves. The menu has: next
-half or quarter, new game, sport, the sport's own options (points, best of, minutes), swap sides,
-colours and brightness. The game is saved two seconds after every change, so a power cut does not
-lose the score.
+half or quarter, game, sport, the sport's own options (points, best of, minutes), swap sides, colours
+(12 pairs), brightness and the screen saver. The game is saved two seconds after every change, so a
+power cut does not lose the score.
+
+GAME in the menu opens two choices: **START NEW** starts again from zero, and **COIN TOSS** spins a coin
+with a face for each team. Before the first point the winner also gets the serve, in the sports that
+have one.
 
 Sports where a score can be worth more than one (basketball, rugby, American football) open a
 chooser: the first press shows the most common value, each further press the next one, and the
-score counts after a second and a half without a press.
+score counts after a second and a half without a press. There two quick presses choose the next value, so
+hold to take a score back.
 
 ![Six moments on the display: table tennis, tennis, soccer, basketball, a chess clock and baseball](docs/img/display.png)
+
+## The screen saver
+
+After five minutes without a press the display starts to play by itself, or goes dark if you prefer. It never does while a clock runs,
+and an unfinished game stays for an hour. Two quick presses of the bar start it at once, in the middle of a game too.
+Any button brings the game back, score and all, and that
+press does nothing else. That goes for the three on the scoreboard and for the wireless ones.
+
+![Nine screen savers: balls, Pong, fireworks, fish, the game of life, stars, the clock, and the weather twice](docs/img/savers.png)
+
+| Saver | What it shows |
+|---|---|
+| Mix | All of them in turn, 40 seconds each, with the clock and the weather in between. This is the one a new scoreboard has |
+| Balls | A basketball, a soccer ball and a tennis ball that bounce and bump into each other |
+| Pong | Plays against itself in the colours of the two teams. The score is the time, once that is known |
+| Fireworks, Fish, Life, Stars | Rockets, an aquarium, Conway's game of life, a flight through the stars |
+| Clock | The time and the date |
+| Weather | The weather now, the temperature, and the highest and lowest of the day |
+| Screen off | Nothing: every lamp is off until the next press |
+| None | The game stays on the display, and two quick presses of the bar are two presses |
+
+Choose one in the menu under SAVER, or in the app. The app also sets how long it waits (1, 5, 10 or 30 minutes),
+12 or 24 hours, and Fahrenheit or Celsius.
+
+**The clock and the weather need Wi-Fi**, the others do not. In the app, open Settings > Wi-Fi and place, type in
+the name and the password of a 2.4 GHz network, and look for your town. Every half hour the scoreboard joins
+the network for a few seconds, asks [Open-Meteo](https://open-meteo.com/) for both, and switches Wi-Fi off again.
+Only the place is sent there, rounded to about a kilometre. The password goes from the app to the scoreboard over the paired
+Bluetooth link and is stored on the board, not encrypted; nothing reads it back. Weather older than three hours is
+not shown.
 
 ## The sports
 
@@ -62,51 +104,69 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 
 | Folder | What |
 |---|---|
-| `firmware/scoreboard` | The Arduino sketch. `src/core` is the rules, the menu and the 64 x 32 picture, with no hardware in it |
-| `firmware/test` | The rule tests. `sh firmware/test/run.sh` |
+| `app` | The phone and web app, in Flutter |
+| `firmware/scoreboard` | The Arduino sketch. `src/core` is the rules, the menu and the 64 x 32 picture, with no hardware in it. `ble.cpp` is the link to the app, `net.cpp` gets the time and the weather |
+| `firmware/zigbee` | The sketch for the optional Zigbee board, an ESP32-C6 SuperMini |
+| `firmware/test` | The tests of the rules, the messages to the app and the Zigbee board. `sh firmware/test/run.sh` |
 | `firmware/tools` | Builds the core as WebAssembly, makes the fonts, turns test pictures into PNG |
 | `hardware/case` | The case: CadQuery model, print files, collision checks, line drawings |
 | `hardware/button_board` | The button board: KiCad project, Gerbers, BOM, placement file |
 | `site` | The web site, as GitHub Pages serves it |
 | `tools/build_site.py` | Puts `site/index.html` together from the tests, the firmware table and the CAD drawings |
 | `tools/pack_firmware.py` | Turns a firmware build into the files of a release |
-| `.github/workflows` | `release.yml` tests, builds and releases the firmware; `pages.yml` publishes the site with the latest release |
+| `.github/workflows` | `release.yml` tests, builds and releases the firmware; `pages.yml` publishes the site with the latest release and the web app; `app.yml` tests the app and builds the Android APK |
 
 ## Parts
 
 | Qty | Part | Notes |
 |---|---|---|
-| 1 | Waveshare RGB-Matrix-P4-64x32 | 256 x 128 mm LED panel, 4 mm pitch |
-| 1 | Waveshare ESP32-S3-RGB-Matrix | Driver board, plugs onto the panel's input connector |
+| 1 | Waveshare RGB-Matrix-P4-64x32 | 256 x 128 mm LED panel, 4 mm pitch. Keep the 4-pin power cable from its box |
+| 1 | Waveshare ESP32-S3-RGB-Matrix | Driver board, plugs onto the panel's input connector. Keep the two short M3 screws from its box, for the power cable |
 | 1 | Button board | `hardware/button_board/fab/gerbers_scoreboard_buttons.zip`, 2 layers, **1.0 mm thick** |
 | 4 | Tactile switch, 12 x 12 x 7.3 mm | Soldered to the button board |
-| 1 | JST-SH 4-pin cable, 1.0 mm pitch, 200 mm | Pin 1 to pin 1, as Qwiic and STEMMA QT cables are |
+| 1 | 4-pin right-angle pin header, 2.54 mm pitch | On the button board, for the driver board. Two more for the ESP32-C6, one at each end of its wires |
+| 1 | Cable: SH1.0 4-pin plug to four 2.54 mm sockets, 200 mm | From the driver board's GPIO connector to the button board. Sold as Qwiic or STEMMA QT to female jumper wires |
 | 1 | USB-C ribbon extension, 20 cm | 90-degree plug to female "Type-C 3.1 Through" socket. The one in Tap Deck and Open Clock |
+| 1 | USB-C cable or adapter, angled "up / down" | Its cable leaves across the flat side of the plug. Head up to 14 mm wide, standing out 9 mm or less |
 | 8 | M3 x 10 flat-head screw | Back plate, into the plastic |
 | 7 | M3 x 6 button-head screw | 6 button pins, 1 socket clamp |
 | 6 | M3 washer, 7 mm across, 0.5 mm thick | Under the button pin screws |
 | 1 | 1/4"-20 heat-set insert | Tripod thread, 8.0 mm hole |
+| 1 | ESP32-C6 SuperMini | Optional, for wireless buttons. Also two more of the pin headers, four female to female jumper wires, 200 mm, and two cable ties, 2.5 mm wide. See [Wireless buttons](#wireless-buttons) |
+| 4 | Clear silicone push-in "tusk" feet, 5 mm size | 8.5 mm head, 3 mm thick, 7.5 mm barbed stem. The ones on the screw dispenser and Tap Deck |
 
 ## The case
 
 ![The back, with the cable groove down and with the plate turned so it points up](docs/img/back.png)
 
-The USB-C socket faces out of the back and sits at the floor of a groove, 11 mm wide and 9.5 mm
-deep, that runs to the edge. An angled plug whose head stands out 9 mm or less sits inside it, so
-the case hangs flat on a wall. The back plate fits both ways up: turned, the groove points up and
+The USB-C socket faces out of the back, long side level, and sits at the floor of a groove 9.5 mm deep
+that runs to the edge. The groove is 16 mm wide around the plug and 11 mm where the cable leaves. A plug
+of the "up / down" angled kind sits inside it, so the case hangs flat on a wall. The back plate fits both ways up: turned, the groove points up and
 the buttons stay on top. Each way has its own pair of keyholes, 100 mm apart.
 
 The socket slides in a tunnel and an M3 x 6 screw clamps it. One up to about 13 mm long goes all
 the way back, flush with the floor of the groove. A longer one sits further out.
 
-| File in `hardware/case/out` | How to print |
-|---|---|
-| `body.stl` | Front face on the bed, no supports. 264.8 x 147.8 x 43 mm |
-| `back_cover.stl` | Outside face on the bed, no supports |
-| `round_button_x2.stl` | Print 2, top face on the bed |
-| `bar_button.stl` | Top face on the bed |
-| `fit_test_*.stl` | Small pieces to try the switch, the tripod insert, the USB socket and a wall screw first |
-| `scoreboard_assembly.step` | The whole thing, for CAD |
+`hardware/case/out/3mf` has a Bambu Studio project for each plate, for the Bambu Lab H2D. Open one, pick your
+filament, slice and print. The parts lie as they should be printed, without supports.
+
+| File in `hardware/case/out/3mf` | What | Estimate |
+|---|---|---|
+| `scoreboard-test-back-plate.3mf` | Small pieces to try the USB socket, the ESP32-C6 and a wall screw first | 33 min, 13 g |
+| `scoreboard-test-body.3mf` | Small pieces to try the switch, the tripod insert, and the side ribs with two feet first | 1 h 10 min, 38 g |
+| `scoreboard-body.3mf` | Body, front face down, 264.8 x 147.8 x 43 mm | 3 h 45 min, 181 g |
+| `scoreboard-back-plate.3mf` | Back plate, outside face down. With a pocket for the optional ESP32-C6 | 4 h 5 min, 181 g |
+| `scoreboard-round-buttons.3mf` | Both round buttons, top face down | 22 min, 6 g |
+| `scoreboard-bar.3mf` | Bar, top face down | 23 min, 9 g |
+
+They use Bambu's stock H2D presets with four wall loops, which makes the screw posts solid. For another
+printer, the same parts are in `hardware/case/out` as STL files, and `scoreboard_assembly.step` is the whole
+thing for CAD.
+
+The side ribs run parallel to the layers, so their grooves have 45 degree sides and print without
+sagging. The four holes for the feet are 5.0 mm through a 3 mm base, as on Tap Deck,
+where they hold well. The ribs and feet test piece has holes from 4.4 to 5.0 mm: if 5.0 is loose on your
+printer, put the size that holds best in `FOOT_HOLE`.
 
 Every number is at the top of `scoreboard_case.py`. `python3 scoreboard_case.py` rebuilds the files
 and `python3 check_case.py` checks that no two parts collide, with the back plate both ways up, and
@@ -117,32 +177,116 @@ that the LED panel can still slide in.
 ## The button board
 
 The driver board has two free pins, GPIO45 and GPIO46, on a 4-pin connector. The four switches
-(one under each round button, two under the bar) solder to a 243 x 13.6 mm strip under the top
-wall. A PCA9536 on it reads them over I2C at address 0x41, through one cable.
+(one under each round button, two under the bar) solder to a 243 x 21.2 mm board under the top
+wall. A PCA9536 on it reads them over I2C at address 0x41.
 
-GPIO46 is a strapping pin and must not be pulled up at reset, so the board has no pull-up resistors.
+The board is also the splitter for that connector. It has two 4-pin headers on the same four lines: J1 for
+the cable from the driver board and J2 for the optional ESP32-C6. They lie flat under the board and face
+left and right, so ordinary 2.54 mm sockets fit above the LED panel.
+
+![How the buttons, the switches and the board fit in the top wall](docs/img/button-assembly.png)
+
+GPIO45 and GPIO46 are strapping pins and must not be pulled up at reset, so the board has no pull-up
+resistors.
 The firmware switches on the ESP32's own and runs the bus at 50 kHz.
 
 Order it 1.0 mm thick: with a 1.6 mm board the screws under it hang into the path the LED panel
-slides through.
+slides through. `sh hardware/button_board/generator/build.sh` rebuilds the schematic, the board and the Gerber
+files, and stops if a design rule or a connection is wrong.
 
 ## Assembly
 
 1. Press the tripod insert into the hole in the base.
-2. Plug the 4-pin cable into the button board. Hold the board flat under the top wall, push the four
-   switches in from above and solder their legs from inside.
+2. Solder the pin headers under the button board, bodies flat against it and pins pointing outwards, and
+   cut any end that stands out more than 3 mm on the top side. Plug the driver board's cable onto J1. Hold the board flat
+   under the top wall, push the four switches in from above and solder their legs from inside.
 3. Drop in the two round buttons and the bar. Fix each guide pin from inside with a washer and an
    M3 x 6 screw.
-4. Put the driver board on the panel's input connector and slide the panel in from behind. Plug the
-   4-pin cable into the driver board's GPIO connector.
-5. Push the USB-C socket into the tunnel in the back plate from inside, long side upright, and
-   tighten the M3 x 6 screw in the side of the holder. Plug the ribbon into the driver board.
-6. Close the back with eight M3 x 10 screws, groove down or groove up.
+4. Take the four magnetic feet off the panel's corners, then put the driver board on the panel's
+   input connector.
+5. **Connect the panel's power cable, with USB unplugged.** Push the plug into the VCC / GND socket in
+   the middle of the panel's back. Screw the red wires to the driver board's **5V** post and the black
+   wires to its **GND** post. Check that 5V goes to VCC and GND to GND: the wrong way round can
+   destroy the panel.
+6. Slide the panel in from behind. Plug the button board's cable into the driver board's GPIO connector.
+7. Push the USB-C socket into the tunnel in the back plate from inside, long side level, and
+   tighten the M3 x 6 screw in the top of the holder. Plug the ribbon into the driver board. Either
+   USB-C port powers it, the one marked USB also takes new firmware.
+8. Close the back with eight M3 x 10 screws, groove down or groove up.
+9. Push the four feet into the holes in the base from underneath until the heads sit flat. Their barbs
+   catch behind the 3 mm base.
+
+**Wrong or dim colours?** The power cable of step 5 is missing or loose. Without it the panel still
+glows, on the little power that reaches it through the data pins.
+
+## Wireless buttons
+
+Optional: an ESP32-C6 SuperMini lets Zigbee buttons keep score, up to six of them. The scoreboard is
+the whole Zigbee network, so no hub and no Wi-Fi is needed.
+
+![The driver board on header J1 of the button board, the ESP32-C6 on header J2](docs/img/zigbee-wiring.png)
+
+| Driver board, GPIO connector | Button board, J1 and J2 | ESP32-C6 SuperMini |
+|---|---|---|
+| IO45 | SCL | 19 |
+| IO46 | SDA | 20 |
+| 3V3 | 3V3 | 3V3 |
+| GND | GND | GND |
+
+1. **Put the firmware on the ESP32-C6 first, over USB, before it is wired up.** The installer on the web
+   site finds out which of the two boards is plugged in. From then on leave its USB empty while it is
+   connected to the scoreboard: both would feed its 3.3 V.
+2. Solder a right-angle header to the pins 19, 20, 3V3 and GND of the ESP32-C6, on the side without parts,
+   with its pins pointing outwards. With the power off, connect it to header J2 of the button board with four
+   jumper wires. All three boards have the four in the same order, so no wires cross.
+3. Check the driver board's cable on J1. Go by the printed names: a ready-made SH1.0 cable has its colors
+   in another order than this connector, and swapping 3V3 and GND can destroy all three boards. IO45 and
+   IO46 may be swapped: when nothing answers, the firmware tries them the other way round. J1 and J2
+   are the same four lines, so either board works on either header. Without the button board, the four
+   wires can go straight from the driver board to the ESP32-C6. Button board v2 has no headers: solder the
+   ESP32-C6 to its four spare pads.
+4. Strap it into the back plate, as below.
+5. On the scoreboard, hold the bar for the menu and choose ADD BUTTON, or use the app. The display counts
+   down from 60.
+6. Hold the reset button of the Zigbee button for 5 seconds until its light flashes. On a Sonoff SNZB-01
+   it is under the back cover. The display says which button it is now.
+
+![The pocket on the inside of the back plate, and which of the two to use](docs/img/zigbee-pocket.png)
+
+**The pocket.** The back plate has two on the inside, one for each way up. Use the one below the driver
+board: it is open at the top.
+
+1. Lay a 2.5 mm cable tie into the slots of both walls, flat against the plate, ends up.
+2. Slide the ESP32-C6 in from above, USB up, components towards the plate. Boards from 22.5 to 27 mm long
+   and 18 mm wide fit, and small ribs hold them.
+3. Close the tie around the board, snug and not hard. It locks the board, whichever way the case is turned.
+4. Plug in the wires and tie them to the bar above the plugs, so a pull does not reach the plugs. With
+   200 mm wires the plate can be opened and laid down. Lead them to J2 over the rib next to it.
+
+`scoreboard-test-back-plate.3mf` tries your board before the whole plate is printed.
+
+The first one is the left button, the second the right one, the third the bar. The app changes that, shows
+the batteries and removes buttons.
+
+| On the Zigbee button | On the scoreboard |
+|---|---|
+| One press | The same press. It counts about half a second later: a Sonoff button waits to see if a second one follows |
+| Two quick presses | The same two: takes a point off that side, or starts the screen saver |
+| Long press, about 2 seconds | A hold: takes the last score back, or opens the menu |
+
+The light on the ESP32-C6 is red without a network, blinks blue while a button can join, and flashes white
+for a press. Its BOOT button also lets a button in. Holding BOOT for ten seconds forgets every button.
+Without a Zigbee button the wires can be tried over USB, with the 3V3 wire off: send `l`, `b` or `r` for a
+press and `L`, `B` or `R` for a hold.
+
+To build it in the Arduino IDE: board "ESP32C6 Dev Module", USB CDC On Boot: Enabled, Flash Size: 4MB,
+Zigbee Mode: Zigbee ZCZR (coordinator/router), Partition Scheme: Zigbee ZCZR 4MB with spiffs.
 
 ## Firmware
 
 Arduino IDE: open `firmware/scoreboard`, choose the board "ESP32S3 Dev Module" (USB CDC On Boot:
-Enabled, PSRAM: OPI PSRAM) and install the library "ESP32 HUB75 LED MATRIX PANEL DMA Display".
+Enabled, PSRAM: OPI PSRAM, Flash Size: 16MB, Partition Scheme: 16M Flash (3MB APP/9.9MB FATFS)) and
+install the libraries "ESP32 HUB75 LED MATRIX PANEL DMA Display" and "NimBLE-Arduino".
 The web site installs the latest release over USB from Chrome or Edge.
 
 Without the button board you can still try it: send `l`, `b` or `r` over serial for a press, and
@@ -154,17 +298,53 @@ The rules are tested on a PC:
 sh firmware/test/run.sh
 ```
 
+## The app
+
+`app/` is one Flutter app for Android, iOS and the browser: <https://juano2310.github.io/scoreboard/app/>.
+It talks to the scoreboard over Bluetooth, so neither needs a network, except to download new firmware and for
+the [clock and the weather](#the-screen-saver).
+
+| Screen | What it does |
+|---|---|
+| Remote | Shows the display lamp by lamp, with the three buttons under it. Tap to score, hold to undo. Each button says what it does at that moment |
+| Sports | All the sports the scoreboard knows. The list comes from the scoreboard, so new firmware brings new sports without a new app |
+| Settings | The sport's options, swap sides, end the period, new game, brightness and colours, the screen saver with its Wi-Fi, and the wireless buttons |
+| Firmware | Installs the latest release over Bluetooth |
+
+The first time a phone connects, the scoreboard shows six digits to type in. One phone can be connected
+at a time.
+
+**The first install is over USB.** Release 0.1.0 has no Bluetooth, so put 0.1.1 or newer on the board
+from the web site once. After that the app does it. An update goes into the second half of the flash and
+is checked before it counts: if the new firmware does not run for 15 seconds, the old one comes back at
+the next start. The score is kept.
+
+Browsers with Bluetooth are Chrome and Edge, on a computer or on Android. iPhones have none, so there the
+app has to be installed. To run it from the source, once per computer:
+
+```
+cd app
+flutter create --platforms=android,ios,web --org com.rissodesign --project-name scoreboard .
+dart run tool/setup_platforms.dart
+flutter run
+```
+
+`flutter test` checks the app against messages and pictures the firmware itself wrote:
+`firmware/test/run.sh` builds `/tmp/sb_test` and `/tmp/saver_test`, and both write them again with
+`--app app/test/samples` after a change to `sb_link.cpp` or `sb_pack`. The messages are described at the top of
+`firmware/scoreboard/ble.cpp`.
+
 ## Releases
 
-Every change to `firmware/scoreboard` that reaches `main` becomes a release, made by
-`.github/workflows/release.yml`: the rule tests run, the firmware is built for the ESP32-S3, and
-the release gets `scoreboard-full.bin` (for USB), `scoreboard-app.bin`, `manifest.json`,
+Every change to `firmware/scoreboard` or `firmware/zigbee` that reaches `main` becomes a release, made by
+`.github/workflows/release.yml`: the tests run, both firmwares are built, and the release
+gets `scoreboard-full.bin` and `scoreboard-zigbee-full.bin` (for USB), `scoreboard-app.bin`, `manifest.json`,
 `SHA256SUMS.txt`, the print files of the case and the Gerbers of the button board. The version
 counts up by itself from the last tag, starting at 0.1.0. To choose one, run the workflow by hand
 (Actions > Release > Run workflow) with a version.
 
 After a release the Pages workflow puts the firmware beside the web site, where the installer on
-the site takes it from. A pull request that touches the firmware is tested and built, but not
+the site and the app take it from. A pull request that touches the firmware is tested and built, but not
 released.
 
 One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions.
@@ -187,6 +367,9 @@ once with `npm i three@0.170.0 esbuild` and
 ## Credits
 
 The 3D view uses [three.js](https://threejs.org/) (MIT).
+
+The weather is from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, free for non-commercial use), and the list of
+towns comes from there too, made from GeoNames.
 
 The display fonts are the public-domain X11 "misc-fixed" 5x7 and 4x6. The site is set in Archivo
 and JetBrains Mono (SIL Open Font License, `site/fonts/OFL.txt`). The installer on the site is

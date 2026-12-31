@@ -64,7 +64,7 @@ def pin_xy(lib_id, num, X, Y):
 G = 1.27
 UX, UY = 100 * G, 70 * G                # U1
 CX, CY = 80 * G, 70 * G                 # C1
-JX, JY = 56 * G, 70 * G                 # J1 (mirrored so pin 1 / GND is at the bottom)
+JX, JY = 56 * G, 70 * G                 # J1, with J2 below it (J2 mirrored: GND is at the bottom on both)
 SWX = 130 * G
 SWY = [56 * G, 68 * G, 80 * G, 92 * G]
 
@@ -83,25 +83,23 @@ for ref, (lib_id, value, fp, extra) in P.PARTS.items():
     elif ref == 'C1':
         X, Y = CX, CY; refat, valat = (X + 2.54, Y - 1.27), (X + 2.54, Y + 1.27)
     elif ref == 'J1':
-        X, Y = JX, JY; mir = 'x'; refat, valat = (X + 3.81, Y - 5.08), (X + 3.81, Y - 2.54)
+        X, Y = JX, JY; refat, valat = (X + 3.81, Y - 5.08), (X + 3.81, Y - 2.54)
     elif ref == 'J2':
-        X, Y = JX, JY + 25.4; refat, valat = (X + 3.81, Y - 3.81), (X + 3.81, Y - 1.27)
+        X, Y = JX, JY + 30.48; mir = 'x'; refat, valat = (X + 3.81, Y - 5.08), (X + 3.81, Y - 2.54)
     else:
         X, Y = SWX, SWY[int(ref[2]) - 1]; refat, valat = (X - 2.54, Y - 6.35), (X - 2.54, Y - 4.45)
     symbol(lib_id, ref, value, X, Y, footprint=fp, fields=extra, pins=pins, mirror=mir, refat=refat, valat=valat)
     for pn in pins:
         net = P.NETS[ref][pn]
         x, y = pin_xy_m(lib_id, pn, X, Y, mirror_x=(mir == 'x'))
-        if ref == 'J1' and net == '+3V3':
+        if ref in ('J1', 'J2') and net == '+3V3':
             wire((x, y), (x - 5.08, y), (x - 5.08, y - 7.62)); pwr('+3V3', x - 5.08, y - 7.62)
-        elif ref == 'J2' and net == '+3V3':
-            wire((x, y), (x - 7.62, y), (x - 7.62, y - 10.16)); pwr('+3V3', x - 7.62, y - 10.16)
         elif net == 'GND':
             pwr('GND', x, y)
         elif net == '+3V3':
             pwr('+3V3', x, y)
         else:
-            left = (ref == 'U1' and pn in ('6', '7')) or ref == 'J1' or ref.startswith('SW')
+            left = (ref == 'U1' and pn in ('6', '7')) or ref in ('J1', 'J2') or ref.startswith('SW')
             label(net, x, y, left=left)
 
 # power flags on C1's supply pins
@@ -109,12 +107,12 @@ c1p, c1g = pin_xy_m('Device:C', '1', CX, CY), pin_xy_m('Device:C', '2', CX, CY)
 wire(c1p, (c1p[0] - 10.16, c1p[1])); pwr('PWR_FLAG', c1p[0] - 10.16, c1p[1])
 wire(c1g, (c1g[0] - 10.16, c1g[1])); pwr('PWR_FLAG', c1g[0] - 10.16, c1g[1])
 
-text('I2C to the driver board 4-pin GPIO header: SDA = IO45, SCL = IO46, plus 3V3 and GND.', 50.8, 38 * G)
-text('No external pull-ups: IO46 is a strapping pin and must not be pulled high at reset.', 50.8, 40 * G)
+text('J1 and J2 are one I2C bus: either board on either header. Driver board: SCL = IO45, SDA = IO46.', 50.8, 38 * G)
+text('No external pull-ups: IO45 and IO46 are strapping pins and must not be pulled high at reset.', 50.8, 40 * G)
 text('Firmware enables the ESP32 internal pull-ups; run the bus at 50 kHz or slower.', 50.8, 42 * G)
 text('PCA9536 address 0x41. Inputs read 0 when pressed (internal 100k pull-ups, switches to GND).', 50.8, 44 * G)
 text('IO0 left button, IO1 bar left switch, IO2 bar right switch, IO3 right button.', 50.8, 46 * G)
-text('J2 uses the driver board GPIO header pin order (1 IO45, 2 IO46, 3 3V3, 4 GND): use a pin-1-to-pin-1 JST-SH cable.', 50.8, 48 * G)
+text('ESP32-C6 SuperMini (address 0x42): SDA = 20, SCL = 19. It is powered from 3V3 on the same header.', 50.8, 48 * G)
 
 libs = []
 for lib_id in sorted(set([v[0] for v in P.PARTS.values()] + ['power:GND', 'power:+3V3', 'power:PWR_FLAG'])):
@@ -129,8 +127,8 @@ doc = f'''(kicad_sch (version 20230121) (generator eeschema)
 
   (title_block
     (title "Scoreboard button board")
-    (date "{datetime.date(2026, 12, 8).isoformat()}")
-    (rev "1")
+    (date "{datetime.date(2026, 12, 31).isoformat()}")
+    (rev "3")
     (comment 1 "4 tactile switches on a PCA9536 I2C expander, 2 GPIO pins")
   )
 

@@ -10,7 +10,7 @@ enum { SV_NONE, SV_ROTATE, SV_WINNER, SV_SIDEOUT };
 enum { P_TARGET, P_MARGIN, P_CAP, P_BESTOF, P_LAST, P_SERVEN, P_PERIODS, P_MINUTES, P_INC, P_GOLDEN, NP };
 
 struct Opt {
-  const char *label;     // shown in the menu; 0 = no option
+  const char *label;     // shown in the menu, up to 8 capitals; 0 = no option
   int8_t param;          // which number it sets
   int8_t n;              // how many choices
   int16_t v[6];          // the choices, the usual one first
@@ -71,7 +71,7 @@ static const Sport SPORTS[] = {
   {"Padel", "PADEL", "", "Racket and net",
    "Scored like tennis, with the golden point at deuce switched on.",
    K_TENNIS, SV_ROTATE, 1, 0, 0, {1}, {0, 0, 0, 3, 0, 0, 0, 0, 0, 1},
-   {{"SETS", P_BESTOF, 2, {3, 1}}, {"GOLDEN PT", P_GOLDEN, 2, {1, 0}}}},
+   {{"SETS", P_BESTOF, 2, {3, 1}}, {"GOLD PT", P_GOLDEN, 2, {1, 0}}}},
 
   // ---- goals and clocks ----------------------------------------------------------------
   {"Soccer", "SOCCER", "", "Goals and clocks",
@@ -97,7 +97,7 @@ static const Sport SPORTS[] = {
   {"Ice hockey", "ICE HOCKEY", "", "Goals and clocks",
    "Three periods of 20 minutes, counting down.",
    K_TIMED, SV_NONE, 1, 1, 'P', {1}, {0, 0, 0, 0, 0, 0, 3, 20, 0, 0},
-   {{"PERIOD MIN", P_MINUTES, 3, {20, 15, 12}}, NO_OPT}},
+   {{"MINUTES", P_MINUTES, 3, {20, 15, 12}}, NO_OPT}},
   {"Field hockey", "FIELD", "HOCKEY", "Goals and clocks",
    "Four quarters of 15 minutes, counting down.",
    K_TIMED, SV_NONE, 1, 1, 'Q', {1}, {0, 0, 0, 0, 0, 0, 4, 15, 0, 0},

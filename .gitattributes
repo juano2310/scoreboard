@@ -1,6 +1,7 @@
 * text=auto eol=lf
 *.stl binary
 *.step binary
+*.3mf binary
 *.bin binary
 *.wasm binary
 *.rgb binary
@@ -8,3 +9,5 @@
 *.png binary
 *.pdf binary
 *.zip binary
+*.packed binary
+*.ttf binary

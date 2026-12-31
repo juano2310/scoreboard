@@ -1,10 +1,14 @@
 # Publishes the web site, https://juano2310.github.io/scoreboard/
 #
 #   /            the site (site/)
-#   /firmware/   the latest release, which is where the installer on the site takes the firmware from
+#   /app/        the app as a web page
+#   /firmware/   the latest release, which is where the installer on the site and the app take the firmware from
 #
 # Runs after a release (workflow_run, because a release made by a workflow does not start others),
-# after a change to the site, or by hand.
+# after a change to the site or the app, or by hand.
+#
+# If the app does not build, the site still goes out, with a page at /app/ that says so. The App
+# workflow is the one that fails loudly when the app is broken.
 #
 # One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions.
 name: Pages
@@ -16,6 +20,7 @@ on:
   push:
     branches: [main]
     paths:
+      - "app/**"
       - "site/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -31,6 +36,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Build the app as a web page
+        id: app
+        continue-on-error: true
+        working-directory: app
+        run: |
+          flutter create --platforms=web --org com.rissodesign --project-name scoreboard .
+          dart run tool/setup_platforms.dart
+          flutter build web --release --base-href "/${{ github.event.repository.name }}/app/"
+          mkdir -p ../site/app
+          cp -r build/web/. ../site/app/
+      - name: Say so if the app did not build
+        if: steps.app.outcome != 'success'
+        run: |
+          echo "::warning::The web app did not build. The App workflow has the details."
+          rm -rf site/app && mkdir -p site/app
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Scoreboard app</title><body style="background:#0a0a09;color:#f2f1ec;font:18px/1.5 system-ui;padding:40px 24px"><p>The web app is not available right now. <a style="color:inherit" href="../">Back to the site</a></p>' > site/app/index.html
       - name: Get the latest release
         env:
           GH_TOKEN: ${{ github.token }}
