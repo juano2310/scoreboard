@@ -1,0 +1,82 @@
+# Checks and builds the app: the analyzer, the tests, and an Android APK. The APK and the logs are kept
+# with the run, under Artifacts. What went wrong is also written on the run's own page.
+#
+# The web version of the app is built and published by pages.yml.
+name: App
+on:
+  push:
+    paths:
+      - "app/**"
+      - ".github/workflows/app.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - ".github/workflows/app.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    name: Test and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    env:
+      OUT: ${{ github.workspace }}/out
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      # The APK is signed with Android's debug key. Keeping that key between runs lets a new build
+      # install over the last one.
+      - name: Keep one signing key between builds
+        uses: actions/cache@v6
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-1
+      - name: Create the platform projects
+        id: setup
+        run: |
+          mkdir -p "$OUT"
+          {
+            flutter --version
+            flutter create --platforms=android,web --org com.rissodesign --project-name scoreboard .
+            dart run tool/setup_platforms.dart
+            flutter pub get
+          } 2>&1 | tee "$OUT/setup.log"
+      - name: Analyze
+        id: analyze
+        if: always() && steps.setup.outcome == 'success'
+        run: |
+          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee "$OUT/analyze.log" || {
+            grep -E '^ *error' "$OUT/analyze.log" | head -n 10 | sed 's/^ */::error title=Analyzer::/'; exit 1; }
+      - name: Test
+        id: test
+        if: always() && steps.setup.outcome == 'success'
+        run: |
+          flutter test --reporter expanded 2>&1 | tee "$OUT/test.log" || {
+            grep -E '\[E\]|Error:|Expected:|Actual:' "$OUT/test.log" | head -n 10 | sed 's/^ */::error title=Test::/'; exit 1; }
+      - name: Build the APK
+        id: build
+        if: always() && steps.setup.outcome == 'success'
+        run: |
+          flutter build apk --release --target-platform android-arm64 2>&1 | tee "$OUT/build.log" || {
+            grep -E 'Error|error:|What went wrong' "$OUT/build.log" | head -n 10 | sed 's/^ */::error title=Build::/'; exit 1; }
+          cp build/app/outputs/flutter-apk/app-release.apk "$OUT/scoreboard.apk"
+      - name: Keep the APK and the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: scoreboard-android
+          path: out/

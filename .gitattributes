@@ -8,3 +8,5 @@
 *.png binary
 *.pdf binary
 *.zip binary
+*.packed binary
+*.ttf binary

@@ -258,7 +258,15 @@
       <span class="rd-status rd-status--alert install__note">Buttons not yet tested</span>
     </div>
     <p id="no-release" style="padding:var(--rd-space-4) var(--rd-space-5) 0;color:var(--rd-muted);max-width:46em">The installer appears here with the first release.</p>
-    <p style="padding:0 var(--rd-space-5);color:var(--rd-muted);max-width:46em"><span id="fw-line" hidden>The latest release is version <b data-fw-version></b>, built by GitHub from this repository. </span>The rules pass their tests on a PC, and the firmware runs on the driver board and the LED panel. The button board has not been tried with it yet. Every <a href="%REPO%/releases">release</a> holds the firmware, the print files and the Gerbers. To build it yourself, open <code>firmware/scoreboard</code> in the Arduino IDE, choose "ESP32S3 Dev Module" and add the library "ESP32 HUB75 LED MATRIX PANEL DMA Display". Without the button board you can still try it: send <kbd>l</kbd>, <kbd>b</kbd> or <kbd>r</kbd> over serial.</p>
+    <p style="padding:0 var(--rd-space-5);color:var(--rd-muted);max-width:46em"><span id="fw-line" hidden>The latest release is version <b data-fw-version></b>, built by GitHub from this repository. </span>The rules pass their tests on a PC, and the firmware runs on the driver board and the LED panel. The button board has not been tried with it yet. Every <a href="%REPO%/releases">release</a> holds the firmware, the print files and the Gerbers. To build it yourself, open <code>firmware/scoreboard</code> in the Arduino IDE, choose "ESP32S3 Dev Module" and add the libraries "ESP32 HUB75 LED MATRIX PANEL DMA Display" and "NimBLE-Arduino". Without the button board you can still try it: send <kbd>l</kbd>, <kbd>b</kbd> or <kbd>r</kbd> over serial.</p>
+  </div>
+  <div class="band-gap stack" id="app">
+    <span class="rd-section-label">App</span>
+    <div class="install" style="padding-top:var(--rd-space-4)">
+      <a class="rd-button" href="app/">Open the app</a>
+      <span class="rd-status rd-status--alert install__note">Not yet tried on the board</span>
+    </div>
+    <p style="padding:0 var(--rd-space-5);color:var(--rd-muted);max-width:46em">Keep score from your phone. The app shows the display as it is, has the three buttons, every sport and every setting, and installs new firmware over Bluetooth. It opens here in Chrome or Edge, on a computer or an Android phone. An iPhone needs the app itself, built from the <a href="%REPO%/tree/main/app">source</a>. The board needs firmware 0.1.1 or newer, installed over USB once.</p>
   </div>
 </section>
 

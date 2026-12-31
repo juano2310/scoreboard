@@ -1,0 +1,35 @@
+{"t":"sp","i":0,"n":"Table tennis","g":"Racket and net","d":"First to 11, two clear. Serve changes every 2 points, every point from 10-10."}
+{"t":"sp","i":1,"n":"Badminton","g":"Racket and net","d":"Rally scoring to 21, two clear, capped at 30. The rally winner serves."}
+{"t":"sp","i":2,"n":"Pickleball","g":"Racket and net","d":"Side-out scoring with first and second server. Press the side that won the rally."}
+{"t":"sp","i":3,"n":"Volleyball","g":"Racket and net","d":"Sets to 25, two clear. The deciding set is played to 15."}
+{"t":"sp","i":4,"n":"Beach volleyball","g":"Racket and net","d":"Sets to 21, two clear. The deciding set is played to 15."}
+{"t":"sp","i":5,"n":"Squash","g":"Racket and net","d":"Point-a-rally to 11, two clear. The rally winner serves."}
+{"t":"sp","i":6,"n":"Racquetball","g":"Racket and net","d":"Only the server scores. Games to 15, the tiebreaker to 11."}
+{"t":"sp","i":7,"n":"Tennis","g":"Racket and net","d":"15, 30, 40, deuce and advantage. Sets to 6 with a tiebreak at 6-6."}
+{"t":"sp","i":8,"n":"Padel","g":"Racket and net","d":"Scored like tennis, with the golden point at deuce switched on."}
+{"t":"sp","i":9,"n":"Soccer","g":"Goals and clocks","d":"Two halves of 45 minutes. The clock counts up and keeps running for added time."}
+{"t":"sp","i":10,"n":"Futsal","g":"Goals and clocks","d":"Two halves of 20 minutes, counting down."}
+{"t":"sp","i":11,"n":"Basketball","g":"Goals and clocks","d":"Four quarters, counting down. One press is 2 points, a second makes it 3, a third 1."}
+{"t":"sp","i":12,"n":"3x3 basketball","g":"Goals and clocks","d":"One period of 10 minutes. One press is 1 point, a second makes it 2."}
+{"t":"sp","i":13,"n":"Handball","g":"Goals and clocks","d":"Two halves of 30 minutes, counting up."}
+{"t":"sp","i":14,"n":"Ice hockey","g":"Goals and clocks","d":"Three periods of 20 minutes, counting down."}
+{"t":"sp","i":15,"n":"Field hockey","g":"Goals and clocks","d":"Four quarters of 15 minutes, counting down."}
+{"t":"sp","i":16,"n":"Water polo","g":"Goals and clocks","d":"Four quarters of 8 minutes, counting down."}
+{"t":"sp","i":17,"n":"Rugby","g":"Goals and clocks","d":"Two halves of 40 minutes. One press is a try (5), a second a conversion (2), a third a kick (3)."}
+{"t":"sp","i":18,"n":"American football","g":"Goals and clocks","d":"Four quarters. One press is a touchdown (6), then 1, 3 and 2."}
+{"t":"sp","i":19,"n":"Lacrosse","g":"Goals and clocks","d":"Four quarters of 15 minutes, counting down."}
+{"t":"sp","i":20,"n":"Netball","g":"Goals and clocks","d":"Four quarters of 15 minutes, counting down."}
+{"t":"sp","i":21,"n":"Ultimate","g":"Goals and clocks","d":"First to 15, two clear, capped at 17. No clock."}
+{"t":"sp","i":22,"n":"Baseball","g":"Bat and ball","d":"Runs on the side buttons, an out on the bar. Three outs turn the inning over."}
+{"t":"sp","i":23,"n":"Softball","g":"Bat and ball","d":"Seven innings. Runs on the side buttons, an out on the bar."}
+{"t":"sp","i":24,"n":"Kickball","g":"Bat and ball","d":"Five innings. Runs on the side buttons, an out on the bar."}
+{"t":"sp","i":25,"n":"Foosball","g":"Bar and yard","d":"First to 5 goals."}
+{"t":"sp","i":26,"n":"Air hockey","g":"Bar and yard","d":"First to 7 goals."}
+{"t":"sp","i":27,"n":"Cornhole","g":"Bar and yard","d":"First to 21. Enter each round's difference on the side that won it."}
+{"t":"sp","i":28,"n":"Bocce","g":"Bar and yard","d":"First to 12."}
+{"t":"sp","i":29,"n":"Pool","g":"Bar and yard","d":"A race: the first to win 5 frames."}
+{"t":"sp","i":30,"n":"Darts","g":"Bar and yard","d":"Counts legs won, first to 3. The throw scores stay on the dartboard."}
+{"t":"sp","i":31,"n":"Chess clock","g":"Table and clock","d":"Two clocks. Press your side when you have moved; the bar pauses. Works for any turn game."}
+{"t":"sp","i":32,"n":"First to","g":"Table and clock","d":"Rounds won, first to 3. For card games, video games, arm wrestling, anything."}
+{"t":"sp","i":33,"n":"Counter","g":"Table and clock","d":"Two plain counters with no end, up to 999."}
+{"t":"sp","i":34,"n":"Countdown","g":"Table and clock","d":"One timer. The side buttons take a minute off or add one; the bar starts and stops it."}

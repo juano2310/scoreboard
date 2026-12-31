@@ -1,0 +1,445 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+
+import 'board_exception.dart';
+import 'picture.dart';
+
+/// Bluetooth identifiers of the scoreboard's service (firmware/scoreboard/ble.cpp).
+abstract final class BoardUuids {
+  static const String service = '5c0e0001-b0a2-4d35-9c64-526973736f21';
+  static const String info = '5c0e0002-b0a2-4d35-9c64-526973736f21';
+  static const String status = '5c0e0003-b0a2-4d35-9c64-526973736f21';
+  static const String command = '5c0e0004-b0a2-4d35-9c64-526973736f21';
+  static const String data = '5c0e0005-b0a2-4d35-9c64-526973736f21';
+  static const String event = '5c0e0006-b0a2-4d35-9c64-526973736f21';
+  static const String picture = '5c0e0007-b0a2-4d35-9c64-526973736f21';
+}
+
+/// The three buttons, as the firmware numbers them.
+abstract final class BoardButton {
+  static const int left = 0;
+  static const int bar = 1;
+  static const int right = 2;
+}
+
+/// An open, paired connection. board_radio.dart has the real one, tests bring their own.
+abstract class BoardLink {
+  Future<Uint8List> read(String characteristic);
+
+  /// [reply] waits until the scoreboard has confirmed the write.
+  Future<void> write(String characteristic, Uint8List value, {required bool reply});
+
+  /// What the scoreboard sends on the event characteristic.
+  Stream<Uint8List> get events;
+
+  /// What it sends on the picture characteristic.
+  Stream<Uint8List> get pictures;
+
+  /// Completes when the connection is gone.
+  Future<void> get closed;
+
+  /// Asks for a quicker connection while a lot is sent, and for the usual one afterwards.
+  Future<void> hurry(bool on);
+
+  Future<void> close();
+}
+
+int _int(Map<String, Object?> json, String key) => (json[key] as num?)?.toInt() ?? 0;
+
+/// One of a sport's own options, such as "best of" or the length of a half.
+class SportOption {
+  const SportOption({required this.name, required this.chosen, required this.isSwitch, required this.values});
+
+  final String name;
+
+  /// Which of [values] is set.
+  final int chosen;
+
+  /// The values mean off and on.
+  final bool isSwitch;
+  final List<int> values;
+
+  String text(int i) => isSwitch ? (values[i] == 0 ? 'Off' : 'On') : '${values[i]}';
+
+  static SportOption fromJson(Map<String, Object?> json) => SportOption(
+        name: (json['n'] as String?) ?? '',
+        chosen: _int(json, 'i'),
+        isSwitch: _int(json, 'on') == 1,
+        values: <int>[
+          for (final Object? v in (json['v'] as List<Object?>?) ?? const <Object?>[])
+            if (v is num) v.toInt(),
+        ],
+      );
+}
+
+/// The colours of the two teams, as 0xRRGGBB.
+class TeamColors {
+  const TeamColors(this.first, this.second);
+
+  final int first;
+  final int second;
+}
+
+class Sport {
+  const Sport({required this.index, required this.name, required this.group, required this.note});
+
+  final int index;
+  final String name;
+  final String group;
+
+  /// How it is scored, in a sentence or two. Empty when the connection was too slow for it.
+  final String note;
+}
+
+/// What the scoreboard says about the game and its settings.
+class BoardStatus {
+  const BoardStatus({
+    required this.board,
+    required this.version,
+    required this.sport,
+    required this.inMenu,
+    required this.canEndPeriod,
+    required this.inPlay,
+    required this.swapped,
+    required this.colors,
+    required this.brightness,
+    required this.hasButtons,
+    required this.keys,
+    required this.options,
+    required this.palette,
+  });
+
+  final String board;
+  final String version;
+  final int sport;
+  final bool inMenu;
+  final bool canEndPeriod;
+
+  /// A new game would throw a score away.
+  final bool inPlay;
+  final bool swapped;
+  final int colors;
+  final int brightness;
+
+  /// The button board answers.
+  final bool hasButtons;
+
+  /// What a short press of each button does right now. Empty when it does nothing.
+  final List<String> keys;
+  final List<SportOption> options;
+
+  /// The colour sets to choose from.
+  final List<TeamColors> palette;
+
+  /// The team colour on the left (0) or the right (1) of the display.
+  int sideColor(int side) {
+    if (colors >= palette.length) {
+      return 0xF2F1EC;
+    }
+    final TeamColors pair = palette[colors];
+    return (side == 0) != swapped ? pair.first : pair.second;
+  }
+
+  String key(int button) => button < keys.length ? keys[button] : '';
+
+  static BoardStatus fromJson(Map<String, Object?> json) => BoardStatus(
+        board: (json['board'] as String?) ?? '',
+        version: (json['version'] as String?) ?? '',
+        sport: _int(json, 'sport'),
+        inMenu: _int(json, 'menu') == 1,
+        canEndPeriod: _int(json, 'next') == 1,
+        inPlay: _int(json, 'live') == 1,
+        swapped: _int(json, 'swap') == 1,
+        colors: _int(json, 'colors'),
+        brightness: _int(json, 'bright'),
+        hasButtons: _int(json, 'buttons') == 1,
+        keys: <String>[
+          for (final Object? k in (json['keys'] as List<Object?>?) ?? const <Object?>[])
+            if (k is String) k,
+        ],
+        options: <SportOption>[
+          for (final Object? o in (json['opts'] as List<Object?>?) ?? const <Object?>[])
+            if (o is Map<String, Object?>) SportOption.fromJson(o),
+        ],
+        palette: <TeamColors>[
+          for (final Object? p in (json['pal'] as List<Object?>?) ?? const <Object?>[])
+            if (p is String && p.length == 12)
+              TeamColors(int.tryParse(p.substring(0, 6), radix: 16) ?? 0, int.tryParse(p.substring(6), radix: 16) ?? 0),
+        ],
+      );
+}
+
+/// Talks to the scoreboard over an open Bluetooth connection.
+class BoardBle {
+  BoardBle(this.link, {this.patience = const Duration(seconds: 12)}) {
+    _incoming = link.events.listen(_received);
+    _painted = link.pictures.listen(_receivedPicture);
+    unawaited(link.closed.then((_) {
+      _gone = true;
+      if (!_events.isClosed) {
+        _events.addError(const BoardException(_lost));
+      }
+    }));
+  }
+
+  static const String _lost = 'The Bluetooth connection was lost.';
+  static const String _silent = 'The scoreboard did not answer over Bluetooth.';
+
+  /// Bytes that may be on the way before the scoreboard has confirmed them (WINDOW in ble.cpp).
+  static const int window = 8192;
+
+  final BoardLink link;
+
+  /// How long to wait for an answer.
+  final Duration patience;
+
+  final StreamController<Map<String, Object?>> _events = StreamController<Map<String, Object?>>.broadcast();
+  final StreamController<LedPicture> _pictures = StreamController<LedPicture>.broadcast();
+  final PictureAssembler _assembler = PictureAssembler();
+  late final StreamSubscription<Uint8List> _incoming;
+  late final StreamSubscription<Uint8List> _painted;
+  bool _gone = false;
+
+  /// The display, each time it changes.
+  Stream<LedPicture> get pictures => _pictures.stream;
+
+  /// Fires when the status changed: read it again. Ends in silence when the connection is lost.
+  Stream<void> get changes => _events.stream
+      .handleError((Object _) {})
+      .where((Map<String, Object?> e) => e['t'] == 'st');
+
+  void _received(Uint8List value) {
+    if (_events.isClosed) {
+      return;
+    }
+    try {
+      final Object? json = jsonDecode(utf8.decode(value, allowMalformed: true));
+      if (json is Map<String, Object?>) {
+        _events.add(json);
+      }
+    } on FormatException catch (_) {
+      // A message cut short by a small packet size. The caller's wait runs out or the next one answers.
+    }
+  }
+
+  void _receivedPicture(Uint8List piece) {
+    final Uint8List? whole = _assembler.add(piece);
+    if (whole == null || _pictures.isClosed) {
+      return;
+    }
+    try {
+      _pictures.add(LedPicture.unpack(whole));
+    } on FormatException catch (_) {
+      // The next one will do.
+    }
+  }
+
+  Future<BoardStatus> status() async {
+    final Object? json;
+    try {
+      json = jsonDecode(utf8.decode(await link.read(BoardUuids.status), allowMalformed: true));
+    } catch (_) {
+      throw const BoardException(_silent);
+    }
+    if (json is! Map<String, Object?> || json['board'] == null) {
+      throw const BoardException(_silent);
+    }
+    return BoardStatus.fromJson(json);
+  }
+
+  Future<void> _send(String characteristic, List<int> value, {bool reply = true}) async {
+    if (_gone) {
+      throw const BoardException(_lost);
+    }
+    try {
+      await link.write(characteristic, value is Uint8List ? value : Uint8List.fromList(value), reply: reply);
+    } catch (_) {
+      throw BoardException(_gone ? _lost : 'The scoreboard did not take the message. Try again.');
+    }
+  }
+
+  Future<void> _command(String name, [List<int> rest = const <int>[]]) =>
+      _send(BoardUuids.command, <int>[name.codeUnitAt(0), ...rest]);
+
+  // ---- the game. The picture and the status that follow show what it did.
+
+  /// A short press of a button.
+  Future<void> tap(int button) => _command('T', <int>[button]);
+
+  /// A long press: takes the last score back, or opens the menu.
+  Future<void> hold(int button) => _command('H', <int>[button]);
+
+  /// Chooses a sport and starts a new game.
+  Future<void> select(int sport) => _command('S', <int>[sport]);
+  Future<void> newGame() => _command('G');
+  Future<void> endPeriod() => _command('N');
+  Future<void> swapSides() => _command('W');
+  Future<void> setOption(int option, int choice) => _command('O', <int>[option, choice]);
+  Future<void> setColors(int choice) => _command('C', <int>[choice]);
+  Future<void> setBrightness(int level) => _command('L', <int>[level]);
+
+  /// Asks for the picture that is on now. The scoreboard sends the ones after it by itself.
+  Future<void> askPicture() => _command('R');
+
+  /// Every sport this scoreboard knows. It is the scoreboard's list, so a newer firmware brings its
+  /// new sports along without a new app.
+  Future<List<Sport>> sports() async {
+    final List<Sport> found = <Sport>[];
+    final Completer<void> done = Completer<void>();
+    final StreamSubscription<Map<String, Object?>> sub = _events.stream.listen(
+      (Map<String, Object?> e) {
+        if (e['t'] == 'sp') {
+          found.add(Sport(
+            index: _int(e, 'i'),
+            name: (e['n'] as String?) ?? '',
+            group: (e['g'] as String?) ?? '',
+            note: (e['d'] as String?) ?? '',
+          ));
+        } else if (e['t'] == 'sports' && !done.isCompleted) {
+          done.complete();
+        }
+      },
+      onError: (Object error) {
+        if (!done.isCompleted) {
+          done.completeError(error);
+        }
+      },
+    );
+    done.future.ignore();
+    try {
+      await _command('P');
+      await done.future.timeout(
+        patience,
+        onTimeout: () => throw const BoardException('The list of sports did not arrive. Try again.'),
+      );
+    } finally {
+      await sub.cancel();
+    }
+    return found;
+  }
+
+  // ---- the firmware
+
+  /// Sends a command and waits for its "ok"; an "err" becomes a [BoardException].
+  Future<Map<String, Object?>> _ask(String name, List<int> rest, {Duration? limit}) async {
+    final Completer<Map<String, Object?>> answer = Completer<Map<String, Object?>>();
+    final StreamSubscription<Map<String, Object?>> sub = _events.stream.listen(
+      (Map<String, Object?> e) {
+        if (answer.isCompleted) {
+          return;
+        }
+        if (e['t'] == 'err') {
+          answer.completeError(BoardException((e['msg'] as String?) ?? 'The scoreboard refused it.'));
+        } else if (e['t'] == 'ok' && e['of'] == name) {
+          answer.complete(e);
+        }
+      },
+      onError: (Object error) {
+        if (!answer.isCompleted) {
+          answer.completeError(error);
+        }
+      },
+    );
+    // The answer may fail while the write is still under way; it is awaited below.
+    answer.future.ignore();
+    try {
+      await _command(name, rest);
+      return await answer.future.timeout(
+        limit ?? patience,
+        onTimeout: () => throw const BoardException(_silent),
+      );
+    } finally {
+      await sub.cancel();
+    }
+  }
+
+  /// Installs [image]. The scoreboard checks it, answers, and restarts with it.
+  Future<void> update(Uint8List image, void Function(double done) onProgress) async {
+    final ByteData size = ByteData(4)..setUint32(0, image.length, Endian.little);
+    int acknowledged = 0;
+    Object? failure;
+    Completer<void> news = Completer<void>();
+    void wake() {
+      if (!news.isCompleted) {
+        news.complete();
+      }
+    }
+
+    final StreamSubscription<Map<String, Object?>> sub = _events.stream.listen(
+      (Map<String, Object?> e) {
+        if (e['t'] == 'ack') {
+          acknowledged = math.max(acknowledged, _int(e, 'n'));
+          onProgress(acknowledged / image.length);
+          wake();
+        } else if (e['t'] == 'err') {
+          failure = BoardException((e['msg'] as String?) ?? 'The update failed.');
+          wake();
+        }
+      },
+      onError: (Object error) {
+        failure = error;
+        wake();
+      },
+    );
+    try {
+      await link.hurry(true);
+      await _command('X'); // drop what an interrupted update left behind
+      final Map<String, Object?> ready = await _ask(
+        'U',
+        <int>[...size.buffer.asUint8List(), ...sha256.convert(image).bytes],
+      );
+      final int longest = ((ready['max'] as num?)?.toInt() ?? 20).clamp(20, 512);
+      final int piece = longest - 4;
+
+      int sent = 0;
+      while (sent < image.length) {
+        final int n = math.min(piece, image.length - sent);
+        while (failure == null && sent + n - acknowledged > window) {
+          news = Completer<void>();
+          await news.future.timeout(
+            patience,
+            onTimeout: () => throw const BoardException('The scoreboard stopped answering. Try again.'),
+          );
+        }
+        final Object? problem = failure;
+        if (problem != null) {
+          throw problem;
+        }
+        final Uint8List packet = Uint8List(4 + n);
+        ByteData.sublistView(packet).setUint32(0, sent, Endian.little);
+        packet.setRange(4, 4 + n, image, sent);
+        await _send(BoardUuids.data, packet, reply: false);
+        sent += n;
+      }
+      await _ask('E', <int>[], limit: patience * 4);
+      onProgress(1);
+    } catch (_) {
+      if (!_gone) {
+        try {
+          await _command('X');
+        } on BoardException catch (_) {
+          // The scoreboard gives up by itself after a while.
+        }
+      }
+      rethrow;
+    } finally {
+      await sub.cancel();
+      if (!_gone) {
+        await link.hurry(false);
+      }
+    }
+  }
+
+  Future<void> close() async {
+    _gone = true;
+    await _incoming.cancel();
+    await _painted.cancel();
+    await _events.close();
+    await _pictures.close();
+    await link.close();
+  }
+}

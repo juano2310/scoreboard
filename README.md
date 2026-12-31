@@ -16,6 +16,7 @@ By [Risso Design](https://rissodesign.com/).
 |---|---|
 | Rules core, 35 sports | Written. 205 rule checks pass on a PC |
 | Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7) and is released by GitHub Actions. Runs on the driver board and lights the LED panel (December 2026). **The buttons are not yet tested** |
+| App (Flutter) | Written: live display, the three buttons, sports, settings and firmware updates over Bluetooth. **Not yet tried on the board** |
 | Web site | Built. A 3D scoreboard made from the CAD parts, its display lit by the rules core running as WebAssembly |
 | Case | Modelled and checked for collisions in CAD, both ways up. A first body was printed in December 2026: its square side ribs sagged, so the ribs now have 45 degree sides. **The new body is not yet printed** |
 | Button board | Laid out, DRC clean. First boards ordered in December 2026, black mask. **Not yet tested** |
@@ -62,7 +63,8 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 
 | Folder | What |
 |---|---|
-| `firmware/scoreboard` | The Arduino sketch. `src/core` is the rules, the menu and the 64 x 32 picture, with no hardware in it |
+| `app` | The phone and web app, in Flutter |
+| `firmware/scoreboard` | The Arduino sketch. `src/core` is the rules, the menu and the 64 x 32 picture, with no hardware in it. `ble.cpp` is the link to the app |
 | `firmware/test` | The rule tests. `sh firmware/test/run.sh` |
 | `firmware/tools` | Builds the core as WebAssembly, makes the fonts, turns test pictures into PNG |
 | `hardware/case` | The case: CadQuery model, print files, collision checks, line drawings |
@@ -70,7 +72,7 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 | `site` | The web site, as GitHub Pages serves it |
 | `tools/build_site.py` | Puts `site/index.html` together from the tests, the firmware table and the CAD drawings |
 | `tools/pack_firmware.py` | Turns a firmware build into the files of a release |
-| `.github/workflows` | `release.yml` tests, builds and releases the firmware; `pages.yml` publishes the site with the latest release |
+| `.github/workflows` | `release.yml` tests, builds and releases the firmware; `pages.yml` publishes the site with the latest release and the web app; `app.yml` tests the app and builds the Android APK |
 
 ## Parts
 
@@ -159,7 +161,8 @@ glows, on the little power that reaches it through the data pins.
 ## Firmware
 
 Arduino IDE: open `firmware/scoreboard`, choose the board "ESP32S3 Dev Module" (USB CDC On Boot:
-Enabled, PSRAM: OPI PSRAM) and install the library "ESP32 HUB75 LED MATRIX PANEL DMA Display".
+Enabled, PSRAM: OPI PSRAM, Flash Size: 16MB, Partition Scheme: 16M Flash (3MB APP/9.9MB FATFS)) and
+install the libraries "ESP32 HUB75 LED MATRIX PANEL DMA Display" and "NimBLE-Arduino".
 The web site installs the latest release over USB from Chrome or Edge.
 
 Without the button board you can still try it: send `l`, `b` or `r` over serial for a press, and
@@ -171,6 +174,41 @@ The rules are tested on a PC:
 sh firmware/test/run.sh
 ```
 
+## The app
+
+`app/` is one Flutter app for Android, iOS and the browser: <https://juano2310.github.io/scoreboard/app/>.
+It talks to the scoreboard over Bluetooth, so neither needs a network, except to download new firmware.
+
+| Screen | What it does |
+|---|---|
+| Remote | Shows the display lamp by lamp, with the three buttons under it. Tap to score, hold to undo. Each button says what it does at that moment |
+| Sports | All the sports the scoreboard knows. The list comes from the scoreboard, so new firmware brings new sports without a new app |
+| Settings | The sport's options, swap sides, end the period, new game, brightness and colours |
+| Firmware | Installs the latest release over Bluetooth |
+
+The first time a phone connects, the scoreboard shows six digits to type in. One phone can be connected
+at a time.
+
+**The first install is over USB.** Release 0.1.0 has no Bluetooth, so put 0.1.1 or newer on the board
+from the web site once. After that the app does it. An update goes into the second half of the flash and
+is checked before it counts: if the new firmware does not run for 15 seconds, the old one comes back at
+the next start. The score is kept.
+
+Browsers with Bluetooth are Chrome and Edge, on a computer or on Android. iPhones have none, so there the
+app has to be installed. To run it from the source, once per computer:
+
+```
+cd app
+flutter create --platforms=android,ios,web --org com.rissodesign --project-name scoreboard .
+dart run tool/setup_platforms.dart
+flutter run
+```
+
+`flutter test` checks the app against messages and pictures the firmware itself wrote:
+`firmware/test/run.sh` builds `/tmp/sb_test`, and `/tmp/sb_test --app app/test/samples` writes them again
+after a change to `sb_link.cpp` or `sb_pack`. The messages are described at the top of
+`firmware/scoreboard/ble.cpp`.
+
 ## Releases
 
 Every change to `firmware/scoreboard` that reaches `main` becomes a release, made by
@@ -181,7 +219,7 @@ counts up by itself from the last tag, starting at 0.1.0. To choose one, run the
 (Actions > Release > Run workflow) with a version.
 
 After a release the Pages workflow puts the firmware beside the web site, where the installer on
-the site takes it from. A pull request that touches the firmware is tested and built, but not
+the site and the app take it from. A pull request that touches the firmware is tested and built, but not
 released.
 
 One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions.

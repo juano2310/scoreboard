@@ -1,0 +1,137 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:scoreboard/app.dart';
+import 'package:scoreboard/board_controller.dart';
+import 'package:scoreboard/screens/settings_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_board.dart';
+import 'firmware_test.dart' show site;
+
+Future<BoardController> open(WidgetTester tester, FakeRadio radio, {Size size = const Size(400, 860)}) async {
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final BoardController controller = BoardController(
+    radio: radio,
+    feed: site(),
+    restartTime: const Duration(milliseconds: 50),
+  );
+  addTearDown(controller.dispose);
+  await tester.pumpWidget(ScoreboardApp(controller: controller));
+  return controller;
+}
+
+Future<void> link(WidgetTester tester) async {
+  await tester.tap(find.text('FIND MY SCOREBOARD'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Scoreboard'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('finds the scoreboard, connects and shows its game', (WidgetTester tester) async {
+    final FakeBoard board = FakeBoard();
+    final BoardController controller = await open(tester, FakeRadio(<FakeBoard>[board]));
+    await link(tester);
+    expect(controller.state, LinkState.linked);
+    expect(board.commands, <String>['R', 'P']);
+    expect(controller.picture.value, isNotNull);
+    expect(find.text('Basketball'), findsOneWidget);
+    expect(find.text('Score'), findsNWidgets(2));
+    expect(find.text('Stop'), findsOneWidget);
+  });
+
+  testWidgets('a press and a hold reach the scoreboard, and the buttons follow the game', (WidgetTester tester) async {
+    final FakeBoard board = FakeBoard();
+    await open(tester, FakeRadio(<FakeBoard>[board]));
+    await link(tester);
+    board.commands.clear();
+    await tester.tap(find.byKey(const ValueKey<String>('left')));
+    await tester.tap(find.byKey(const ValueKey<String>('bar')));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.byKey(const ValueKey<String>('right')));
+    await tester.pumpAndSettle();
+    expect(board.commands, <String>['T 0', 'T 1', 'H 2']);
+    board.change(<String, Object?>{
+      'keys': <String>['Score', 'Start', 'Score'],
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Start'), findsOneWidget);
+  });
+
+  testWidgets('works lying down and on a large screen', (WidgetTester tester) async {
+    for (final Size size in const <Size>[Size(860, 400), Size(1280, 800), Size(340, 600)]) {
+      final FakeBoard board = FakeBoard();
+      final BoardController controller = await open(tester, FakeRadio(<FakeBoard>[board]), size: size);
+      await link(tester);
+      expect(find.byKey(const ValueKey<String>('bar')), findsOneWidget);
+      await controller.disconnect();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('asks before a running game is thrown away', (WidgetTester tester) async {
+    final FakeBoard board = FakeBoard();
+    await open(tester, FakeRadio(<FakeBoard>[board]));
+    await link(tester);
+    board.commands.clear();
+    await tester.tap(find.byKey(const ValueKey<String>('sport')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Badminton'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Badminton'));
+    await tester.pumpAndSettle();
+    expect(find.text('Start Badminton?'), findsOneWidget);
+    await tester.tap(find.text('CANCEL'));
+    await tester.pumpAndSettle();
+    expect(board.commands, isEmpty);
+    await tester.tap(find.text('Badminton'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('START'));
+    await tester.pumpAndSettle();
+    expect(board.commands, <String>['S 1']);
+    expect(find.byKey(const ValueKey<String>('bar')), findsOneWidget);
+  });
+
+  testWidgets('updates the firmware and comes back by itself', (WidgetTester tester) async {
+    final FakeBoard before = FakeBoard();
+    final FakeBoard after = FakeBoard();
+    after.state = <String, Object?>{...after.state, 'version': '0.2.0'};
+    before.state = <String, Object?>{...before.state, 'version': '0.1.1'};
+    final FakeRadio radio = FakeRadio(<FakeBoard>[before, after]);
+    final BoardController controller = await open(tester, radio);
+    await link(tester);
+    await tester.tap(find.text('SETTINGS'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('UPDATE'), 200);
+    await tester.tap(find.text('UPDATE'));
+    await tester.pumpAndSettle();
+    expect(controller.error, isNull);
+    expect(before.received.length, 4000);
+    expect(before.commands.last, 'E');
+    before.drop(); // it restarts
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pumpAndSettle();
+    expect(radio.asked, <String>['aa:bb', 'aa:bb']);
+    expect(controller.state, LinkState.linked);
+    expect(controller.status?.version, '0.2.0');
+    expect(find.byType(SettingsScreen), findsNothing);
+  });
+
+  testWidgets('a lost connection closes the settings and says so', (WidgetTester tester) async {
+    final FakeBoard board = FakeBoard();
+    await open(tester, FakeRadio(<FakeBoard>[board]));
+    await link(tester);
+    await tester.tap(find.text('SETTINGS'));
+    await tester.pumpAndSettle();
+    board.drop();
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsNothing);
+    expect(find.text('The Bluetooth connection was lost.'), findsOneWidget);
+  });
+}
