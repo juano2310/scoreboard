@@ -159,8 +159,9 @@ DRV_GPIO_X = DRV_X1 - 39.8     # the 4-pin GPIO connector, on the lower edge, op
 # rib of a panel clamp post, just below the driver board. There are two pockets, one for each way up the
 # cover fits: the one below the driver board is the one to use, its open end is up.
 # The board slides in from above, antenna down and USB up, components towards the cover, so its length does
-# not matter: sellers give 22.5 to 27 mm. Without pin headers. The cover prints lying on its outside, so the
-# lips that hold the board have a 45 degree underside.
+# not matter: sellers give 22.5 to 27 mm. Its four pins (19, 20, 3V3, GND) carry a right-angle header that
+# points away from the post, on the side without parts. A 2.5 mm cable tie around the board, in the slots of
+# both walls, locks it. The cover prints lying on its outside, so the lips have a 45 degree underside.
 ZB_POST_X = 100.0
 ZB_W = 18.0                    # board width
 ZB_W_CLR = 0.4                 # play in the width, taken up by the crush ribs
@@ -169,7 +170,8 @@ ZB_CRUSH = 0.35                # height of the crush ribs
 ZB_LIP = 1.0                   # how far the lips reach over the edges
 ZB_PARTS = 3.3                 # tallest part on the board: the USB-C socket
 ZB_WALL = 2.4                  # wall on the side of the wires; the other one joins the rib of the post
-ZB_WIRES_Z = 11.0              # the wall beside the soldered pins (19, 20, 3V3, GND) ends here, above the floor
+ZB_WIRES_Z = 10.2              # the wall beside the header ends here, above the floor
+ZB_TIE_Z, ZB_TIE_W = 3.6, 3.2  # slots for the cable tie around the board: height above the floor, width
 ZB_TALL_Z = 20.0               # the other wall
 
 
@@ -589,7 +591,7 @@ def flip(shape):
 
 
 def make_zigbee_pocket():
-    """What the back cover gets for the ESP32-C6: floor, two walls with lips, and a bar for a cable tie."""
+    """What the back cover gets for the ESP32-C6: floor, two walls with lips and a slot, a bar to tie the wires to."""
     x, yt, z = zigbee_board_place()                        # yt: component face of the board
     x0, x1 = x - ZB_W_CLR / 2, x + ZB_W + ZB_W_CLR / 2
     yb = yt - ZB_T_MAX                                     # back of the groove for the board's edges
@@ -614,9 +616,13 @@ def make_zigbee_pocket():
 
     c = side(x0, 1, ZB_WALL, ZB_WIRES_Z).union(side(x1, -1, rib + 0.05 - x1, ZB_TALL_Z))
     c = c.union(box(x0 - ZB_WALL, rib + 0.05, ylip, y1, z - 1.75, z))          # the floor stands on the post
-    # a bar for the cable tie, beside the soldered pins: the tie goes under it and around the wires
-    bx1 = x0 - ZB_WALL - 3.0; bx0 = bx1 - 8.0; bz0 = z + 14.0
-    c = c.union(box(bx0, bx1, DB - 2.95, y1, bz0, bz0 + 4.0).cut(box(bx0 + 2.0, bx1 - 2.0, DB - 1.7, DB + 1, bz0 - 1, bz0 + 5)))
+    # slots for a cable tie around the board. It goes in first, then the board slides through it
+    zt = z + ZB_TIE_Z
+    c = c.cut(box(x0 - ZB_WALL - 1, x0 + ZB_LIP + 0.1, ylip - 1, DB, zt, zt + ZB_TIE_W))
+    c = c.cut(box(x1 - ZB_LIP - 0.1, x1 + 1.8, ylip - 1, DB, zt, zt + ZB_TIE_W))
+    # a bar to tie the wires to, on their way up from the plugs: the tie goes under it
+    bx, bz = x + 1.38 - 18.04 - 1.5, z + 34.0
+    c = c.union(box(bx - 4.0, bx, DB - 2.95, y1, bz, bz + 8.0).cut(box(bx - 5, bx + 1, DB - 1.7, DB + 1, bz + 2.0, bz + 6.0)))
     return c
 
 
@@ -625,17 +631,29 @@ def zigbee_board_place():
     return (ZB_POST_X - 1.2 - 2.75 - ZB_W - ZB_W_CLR / 2, DB - ZB_PARTS - 0.7, B + 4.55 + 1.6)
 
 
-def make_zigbee_mock(length=26.0, thick=1.2):
-    """ESP32-C6 SuperMini: board, USB-C socket at the top, parts, and the four solder joints."""
+def make_zigbee_mock(length=26.0, thick=1.2, header="inside", tie=True):
+    """ESP32-C6 SuperMini: board, USB-C socket at the top, parts, the right-angle header on its pins with the
+    plugs and the first bit of wire, and the cable tie. header: "inside" (the side without parts) or "plate"."""
     x, yt, z = zigbee_board_place()
     m = box(x, x + ZB_W, yt - thick, yt, z, z + length)
     m = m.union(box(x + ZB_W / 2 - 4.5, x + ZB_W / 2 + 4.5, yt - 0.01, yt + 3.2, z + length - 6.0, z + length + 1.5))
     m = m.union(box(x + 3.0, x + ZB_W - 3.0, yt - 0.01, yt + 1.6, z + 1.0, z + length - 6.5))
+    xp, s = x + 1.38, -1 if header == "inside" else 1
+    yh = yt - thick if s < 0 else yt                       # the face the header sits on
+    ys = lambda a, b: sorted((yh + s * a, yh + s * b))
     top = z + length / 2 + 4.5 * 2.54                      # the 5V pin; GND, 3V3, 20 and 19 follow below it
+    z0, z1 = top - 4 * 2.54 - 1.27, top - 2.54 + 1.27
+    m = m.union(box(xp - 4.04, xp - 1.5, *ys(0, 2.54), z0, z1)).union(box(xp - 18.04, xp - 4.03, *ys(0.0, 2.55), z0, z1))
     for i in range(1, 5):
         zp = top - i * 2.54
-        m = m.union(cyl_y(x + 1.38, zp, yt - thick - 1.2, yt + 1.2, 1.0))
-        m = m.union(cyl_x(yt + 0.4, zp, x - 8.0, x + 1.4, 0.6))                            # the wire leaves sideways
+        a, b = ys(-thick - 1.9, 1.6)
+        m = m.union(cyl_y(xp, zp, a, b, 0.45)).union(cyl_y(xp, zp, yt - thick - 0.9, yt + 0.9, 0.9))
+        m = m.union(box(xp - 1.6, xp + 0.32, *ys(0.95, 1.59), zp - 0.32, zp + 0.32))
+        m = m.union(cyl_x(yh + s * 1.27, zp, xp - 21.0, xp - 18.0, 0.7))
+    if tie:
+        zt, o = z + ZB_TIE_Z + (ZB_TIE_W - 2.5) / 2, 1.15
+        loop = box(x - o, x + ZB_W + o, yt - thick - o, DB - 0.05, zt, zt + 2.5).cut(box(x - 0.01, x + ZB_W + 0.01, yt - thick - 0.01, DB - o - 0.05, zt - 1, zt + 4))
+        m = m.union(loop)
     return m
 
 

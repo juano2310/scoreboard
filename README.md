@@ -84,7 +84,7 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 | 1 | Waveshare ESP32-S3-RGB-Matrix | Driver board, plugs onto the panel's input connector. Keep the two short M3 screws from its box, for the power cable |
 | 1 | Button board | `hardware/button_board/fab/gerbers_scoreboard_buttons.zip`, 2 layers, **1.0 mm thick** |
 | 4 | Tactile switch, 12 x 12 x 7.3 mm | Soldered to the button board |
-| 1 | 4-pin right-angle pin header, 2.54 mm pitch | On the button board, for the driver board. One more for the ESP32-C6 |
+| 1 | 4-pin right-angle pin header, 2.54 mm pitch | On the button board, for the driver board. Two more for the ESP32-C6, one at each end of its wires |
 | 1 | Cable: SH1.0 4-pin plug to four 2.54 mm sockets, 200 mm | From the driver board's GPIO connector to the button board. Sold as Qwiic or STEMMA QT to female jumper wires |
 | 1 | USB-C ribbon extension, 20 cm | 90-degree plug to female "Type-C 3.1 Through" socket. The one in Tap Deck and Open Clock |
 | 1 | USB-C cable or adapter, angled "up / down" | Its cable leaves across the flat side of the plug. Head up to 14 mm wide, standing out 9 mm or less |
@@ -92,7 +92,7 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 | 7 | M3 x 6 button-head screw | 6 button pins, 1 socket clamp |
 | 6 | M3 washer, 7 mm across, 0.5 mm thick | Under the button pin screws |
 | 1 | 1/4"-20 heat-set insert | Tripod thread, 8.0 mm hole |
-| 1 | ESP32-C6 SuperMini | Optional, for wireless buttons. Also one more pin header, four wires with 2.54 mm sockets and a cable tie up to 3.5 mm wide. See [Wireless buttons](#wireless-buttons) |
+| 1 | ESP32-C6 SuperMini | Optional, for wireless buttons. Also two more of the pin headers, four female to female jumper wires, 200 mm, and two cable ties, 2.5 mm wide. See [Wireless buttons](#wireless-buttons) |
 | 4 | Clear silicone push-in "tusk" feet, 5 mm size | 8.5 mm head, 3 mm thick, 7.5 mm barbed stem. The ones on the screw dispenser and Tap Deck |
 
 ## The case
@@ -189,15 +189,16 @@ the whole Zigbee network, so no hub and no Wi-Fi is needed.
 1. **Put the firmware on the ESP32-C6 first, over USB, before it is wired up.** The installer on the web
    site finds out which of the two boards is plugged in. From then on leave its USB empty while it is
    connected to the scoreboard: both would feed its 3.3 V.
-2. With the power off, solder four wires with 2.54 mm sockets to the ESP32-C6 and plug them onto header J2
-   of the button board. All three boards have the four in the same order, so no wires cross.
+2. Solder a right-angle header to the pins 19, 20, 3V3 and GND of the ESP32-C6, on the side without parts,
+   with its pins pointing outwards. With the power off, connect it to header J2 of the button board with four
+   jumper wires. All three boards have the four in the same order, so no wires cross.
 3. Check the driver board's cable on J1. Go by the printed names: a ready-made SH1.0 cable has its colors
    in another order than this connector, and swapping 3V3 and GND can destroy all three boards. IO45 and
    IO46 may be swapped: when nothing answers, the firmware tries them the other way round. J1 and J2
    are the same four lines, so either board works on either header. Without the button board, the four
    wires can go straight from the driver board to the ESP32-C6. Button board v2 has no headers: solder the
    ESP32-C6 to its four spare pads.
-4. Slide it into the back plate, as below.
+4. Strap it into the back plate, as below.
 5. On the scoreboard, hold the bar for the menu and choose ADD BUTTON, or use the app. The display counts
    down from 60.
 6. Hold the reset button of the Zigbee button for 5 seconds until its light flashes. On a Sonoff SNZB-01
@@ -206,11 +207,16 @@ the whole Zigbee network, so no hub and no Wi-Fi is needed.
 ![The pocket on the inside of the back plate, and which of the two to use](docs/img/zigbee-pocket.png)
 
 **The pocket.** The back plate has two on the inside, one for each way up. Use the one below the driver
-board: it is open at the top. The ESP32-C6 slides in from above, USB up, components towards the plate and
-without pin headers. Boards from 22.5 to 27 mm long and 18 mm wide fit, and small ribs hold them.
-`fit_test_esp32_c6_pocket.stl` tries yours before the whole plate is printed. Make the wires about 200 mm
-long, so the plate can be opened and laid down, lead them from J2 over the rib next to it, and tie them to
-the bar beside the pocket: the tie takes the pull, not the solder joints.
+board: it is open at the top.
+
+1. Lay a 2.5 mm cable tie into the slots of both walls, flat against the plate, ends up.
+2. Slide the ESP32-C6 in from above, USB up, components towards the plate. Boards from 22.5 to 27 mm long
+   and 18 mm wide fit, and small ribs hold them.
+3. Close the tie around the board, snug and not hard. It locks the board, whichever way the case is turned.
+4. Plug in the wires and tie them to the bar above the plugs, so a pull does not reach the plugs. With
+   200 mm wires the plate can be opened and laid down. Lead them to J2 over the rib next to it.
+
+`fit_test_esp32_c6_pocket.stl` tries your board before the whole plate is printed.
 
 The first one is the left button, the second the right one, the third the bar. The app changes that, shows
 the batteries and removes buttons.

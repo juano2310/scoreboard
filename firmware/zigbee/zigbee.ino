@@ -1,7 +1,8 @@
 // Zigbee board for the Scoreboard: an ESP32-C6 SuperMini that lets Zigbee buttons in and passes their
 // presses on to the scoreboard's driver board.
 //
-// Wires, to the 4-pin GPIO connector of the driver board. They are four pins in a row on the C6:
+// Wires, to header J2 of the button board or to the driver board's 4-pin GPIO connector. They are four
+// pins in a row on the C6:
 //   GPIO19   IO45 (clock)          GPIO20   IO46 (data)          3V3   3V3          GND   GND
 // Clock and data may also be the other way round: the driver board finds out.
 // The button board stays on the same four wires: this one answers at 0x42, that one at 0x41.

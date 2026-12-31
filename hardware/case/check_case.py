@@ -56,13 +56,18 @@ for k in ("body", "cover", "round_cap", "bar_cap"):
 # The Zigbee board: every length sellers give and both ends of the thickness, its grip on the crush ribs,
 # and its way in from above with the wires soldered on
 for way in ("cover", "cover_up"):
-    for length in (22.5, 25.5, 27.0):
-        for thick in (1.0, 1.6):
-            m = sc.make_zigbee_mock(length, thick)
-            grip = m.intersect(a[way]).val().Volume()
-            hits = [k for k in a if not k.startswith(("zigbee", "cover")) and m.intersect(a[k]).val().Volume() > 1e-3]
-            path = max(m.translate((0, 0, d)).intersect(a[way]).val().Volume() for d in (0.5, 4, 8, 12, 16, 20, 24))
-            print(f"Zigbee board {length} x {thick} in {way:8s}: pressed into the ribs {grip:.2f} mm3, on the way in {path:.2f} mm3, hits {hits or 'nothing'}")
+    for header in ("inside", "plate"):
+        res = []
+        for length in (22.5, 25.5, 27.0):
+            for thick in (1.0, 1.6):
+                m = sc.make_zigbee_mock(length, thick, header)
+                grip = m.intersect(a[way]).val().Volume()
+                bare = sc.make_zigbee_mock(length, thick, header, tie=False)
+                path = max(bare.translate((0, 0, d)).intersect(a[way]).val().Volume() for d in (0.5, 4, 8, 12, 16, 20, 24))
+                hits = [k for k in a if not k.startswith(("zigbee", "cover")) and m.intersect(a[k]).val().Volume() > 1e-3]
+                res.append((grip, path, hits))
+        print(f"Zigbee boards in {way:8s}, header to the {header:6s}: ribs {min(r[0] for r in res):.2f} to {max(r[0] for r in res):.2f} mm3, "
+              f"on the way in at most {max(r[1] for r in res):.2f} mm3, hits {[r[2] for r in res if r[2]] or 'nothing'}")
 d = a["zigbee_board"].val().distance(a["driver"].val())
 print(f"Zigbee board to driver board {d:.1f} mm")
 
