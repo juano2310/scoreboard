@@ -628,7 +628,8 @@ void drawMenu() {
     switch (mItems[mItem]) {
       case M_NEXT: l1 = "NEXT"; l2 = S.plabel == 'H' ? "HALF" : S.plabel == 'Q' ? "QUARTER" : "PERIOD"; break;
       case M_NEW: l1 = "NEW GAME"; break;
-      case M_SPORT: card("SPORT", S.l1, S.l2, ACCENT, ACCENT); arrows(); return;   // the name can need both lines
+      case M_SPORT:                                    // the name can need both lines, so SPORT goes in the corner
+        card("MENU", S.l1, S.l2, ACCENT, ACCENT); text(39, 0, "SPORT", BONE, false); arrows(); return;
       case M_OPT0: case M_OPT1: {
         const Opt &o = S.opt[mItems[mItem] == M_OPT0 ? 0 : 1];
         l1 = o.label;

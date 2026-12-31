@@ -192,6 +192,23 @@ static void menuPictures() {
     CHECK(found);
   }
 
+  // MENU stays in the left corner on every item, and only the sport has its label in the right one
+  start("Table tennis"); hold(SB_BAR);
+  int labels = 0, items = 0;
+  std::vector<uint32_t> menuWord;
+  const std::vector<uint8_t> first = menuLines();
+  do {
+    std::vector<uint32_t> word; bool corner = false;
+    for (int y = 0; y < 8; y++) for (int x = 0; x < SB_W; x++) {
+      if (x < 21) word.push_back(lamp(x, y));
+      else if (lamp(x, y)) { corner = true; CHECK(x >= 39 && x <= 62); }   // clear of MENU, one column from the edge
+    }
+    if (!items++) menuWord = word;
+    CHECK(word == menuWord); labels += corner;
+    tap(SB_RIGHT);
+  } while (menuLines() != first && items < 20);
+  CHECK(items > 5 && items < 20); EQ(labels, 1);
+
   // the N of MENU has its diagonal and both its legs, corner to corner
   start("Table tennis"); hold(SB_BAR);
   for (int y = 0; y < 6; y++) { CHECK(lamp(11, y) != 0); CHECK(lamp(14, y) != 0); }
