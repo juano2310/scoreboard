@@ -39,14 +39,9 @@ half or quarter, game, sport, the sport's own options (points, best of, minutes)
 (12 pairs) and brightness. The game is saved two seconds after every change, so a power cut does not
 lose the score.
 
-GAME in the menu opens four choices:
-
-- **START NEW** starts again from zero.
-- **SAVE** puts a copy of the game aside, one at a time, and the game goes on.
-- **LOAD** brings that copy back with its sport, options and score, even days later. It is there once a
-  game has been saved. Holding a side button takes the load back.
-- **COIN TOSS** spins a coin with a face for each team. Before the first point the winner also gets the
-  serve, in the sports that have one.
+GAME in the menu opens two choices: **START NEW** starts again from zero, and **COIN TOSS** spins a coin
+with a face for each team. Before the first point the winner also gets the serve, in the sports that
+have one.
 
 Sports where a score can be worth more than one (basketball, rugby, American football) open a
 chooser: the first press shows the most common value, each further press the next one, and the

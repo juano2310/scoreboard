@@ -52,7 +52,7 @@ Preferences prefs;
 
 bool buttonsFound = false;
 uint8_t stable = 0, last = 0, same = 0;
-uint32_t savedChanges = 0, savedKept = 0, changedAt = 0, serialUp[3] = {0, 0, 0};
+uint32_t savedChanges = 0, changedAt = 0, serialUp[3] = {0, 0, 0};
 int shownBrightness = -1;
 
 // 1 bit per button: bit 0 left, bit 1 bar, bit 2 right. Either switch under the bar is the bar.
@@ -127,11 +127,6 @@ void save() {
   uint8_t buf[160];
   int n = sb_save(buf, sizeof buf);
   if (n > 0) prefs.putBytes("game", buf, n);
-  if (sb_kept_changes() != savedKept) {                // the one put aside with SAVE in the menu
-    n = sb_kept(buf, sizeof buf);
-    if (n > 0) prefs.putBytes("kept", buf, n);
-    savedKept = sb_kept_changes();
-  }
   savedChanges = sb_changes(); changedAt = 0;
 }
 
@@ -184,8 +179,6 @@ void setup() {
   uint8_t buf[160];
   size_t n = prefs.getBytes("game", buf, sizeof buf);
   if (n) sb_load(buf, (int)n);
-  n = prefs.getBytes("kept", buf, sizeof buf);
-  if (n) sb_set_kept(buf, (int)n);
   savedChanges = sb_changes();
   ble::begin();
 }

@@ -8,7 +8,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const G = { PTS_L: 0, PTS_R: 1 };
-const KEY = 'scoreboard.game.v3', KEPT = 'scoreboard.kept.v3';
+const KEY = 'scoreboard.game.v3';
 
 let x = null, framePtr = 0, scratch = 0, stage = null;
 const t0 = performance.now();
@@ -108,26 +108,14 @@ function showRule(i) {
 }
 
 // the player's own game: kept while the page shows demonstrations, and in this browser between visits
-// (kept is the one put aside with SAVE in the menu)
-let mine = null, kept = null, keptSeen = 0;
-const take = (n) => new Uint8Array(x.memory.buffer, scratch, n).slice();
-const give = (d) => { new Uint8Array(x.memory.buffer).set(d, scratch); return d.length; };
-function store(key, d) { try { localStorage.setItem(key, btoa(String.fromCharCode(...d))); } catch (e) { /* storage is off */ } }
-function stored(key) { try { const s = localStorage.getItem(key); return s ? Uint8Array.from(atob(s), (c) => c.charCodeAt(0)) : null; } catch (e) { return null; } }
-function keep() {
-  let n = x.sb_save(scratch, 256);
-  if (n) { mine = take(n); store(KEY, mine); }
-  if (x.sb_kept_changes() === keptSeen) return;
-  keptSeen = x.sb_kept_changes(); n = x.sb_kept(scratch, 256);
-  if (n) { kept = take(n); store(KEPT, kept); }
-}
+let mine = null;
+function keep() { const n = x.sb_save(scratch, 256); if (n) { mine = new Uint8Array(x.memory.buffer, scratch, n).slice(); try { localStorage.setItem(KEY, btoa(String.fromCharCode(...mine))); } catch (e) { /* storage is off */ } } }
 function enterPlay() {
   if (mode === 'play') return;
   mode = 'play'; prog = null; dropAll();
-  x.sb_init(); x.sb_tick(now()); keptSeen = 0;
-  mine = mine || stored(KEY); kept = kept || stored(KEPT);
-  if (mine) x.sb_load(scratch, give(mine));
-  if (kept) x.sb_set_kept(scratch, give(kept));
+  x.sb_init(); x.sb_tick(now());
+  if (!mine) { try { const s = localStorage.getItem(KEY); if (s) mine = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); } catch (e) { /* none */ } }
+  if (mine) { new Uint8Array(x.memory.buffer).set(mine, scratch); x.sb_load(scratch, mine.length); }
   showSport();
 }
 function watch() {

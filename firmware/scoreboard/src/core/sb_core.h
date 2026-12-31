@@ -40,10 +40,6 @@ uint32_t sb_changes(void);                            // goes up whenever someth
 int sb_save(uint8_t *buf, int cap);                   // bytes written, 0 if cap is too small
 int sb_load(const uint8_t *buf, int len);             // 1 if the saved game was taken
 int sb_get(int what);
-// the game put aside with SAVE in the menu, which LOAD brings back: the same two again
-int sb_kept(uint8_t *buf, int cap);                   // 0 if there is none
-int sb_set_kept(const uint8_t *buf, int len);
-uint32_t sb_kept_changes(void);                       // goes up with every SAVE
 
 // ---- for a remote control: the same actions as the buttons, with the length of the press left out
 void sb_tap(int id, uint32_t now_ms);
