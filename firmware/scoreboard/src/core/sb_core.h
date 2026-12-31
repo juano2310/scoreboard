@@ -58,9 +58,12 @@ int sb_opt_is_switch(int k);                          // 1: the numbers mean off
 int sb_opt(int k);                                    // which choice is set
 void sb_set_opt(int k, int i);
 void sb_set_brightness(int i);
-int sb_colors(void);                                  // 0 to 3
+int sb_colors(void);                                  // which set of two team colours is used
+int sb_color_sets(void);                              // how many sets there are
 void sb_set_colors(int i);
-uint32_t sb_color(int set, int team);                 // 0xRRGGBB
+int sb_color_ink(int set, int team);                  // the colour of a team in a set, as a number for sb_ink
+int sb_inks(void);                                    // how many colours the sets are made of
+uint32_t sb_ink(int i);                               // 0xRRGGBB
 void sb_swap_sides(void);
 
 // ---- something that covers the game for a moment

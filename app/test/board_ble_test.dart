@@ -23,7 +23,9 @@ void main() {
     expect(status.canEndPeriod, isTrue);
     expect(status.inPlay, isTrue);
     expect(status.options.single.values, <int>[10, 12, 8, 6]);
-    expect(status.palette, hasLength(4));
+    expect(status.palette, hasLength(12));
+    expect(status.palette[4].first, 0xFF3C3C); // red and blue
+    expect(status.palette[4].second, 0x3264FF);
     expect(status.sideColor(0), 0xFF6A3D);
     expect(status.sideColor(1), 0x57A6FF);
     expect(status.wireless?.joinSeconds, 180);

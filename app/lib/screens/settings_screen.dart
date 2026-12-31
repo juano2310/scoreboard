@@ -90,6 +90,7 @@ class SettingsScreen extends StatelessWidget {
             if (status.palette.isNotEmpty)
               RdChoice(
                 name: 'Colors',
+                perRow: 4,
                 choices: <Widget Function(Color)>[
                   for (final TeamColors pair in status.palette) (Color ink) => _swatch(pair, ink),
                 ],

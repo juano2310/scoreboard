@@ -230,12 +230,21 @@ class BoardStatus {
           for (final Object? o in (json['opts'] as List<Object?>?) ?? const <Object?>[])
             if (o is Map<String, Object?>) SportOption.fromJson(o),
         ],
-        palette: <TeamColors>[
-          for (final Object? p in (json['pal'] as List<Object?>?) ?? const <Object?>[])
-            if (p is String && p.length == 12)
-              TeamColors(int.tryParse(p.substring(0, 6), radix: 16) ?? 0, int.tryParse(p.substring(6), radix: 16) ?? 0),
-        ],
+        palette: _palette(json['inks'], json['sets']),
       );
+
+  /// The colours come once, six digits each, and every set as two letters: a is the first colour.
+  static List<TeamColors> _palette(Object? inks, Object? sets) {
+    if (inks is! String || sets is! String) {
+      return const <TeamColors>[];
+    }
+    int ink(int at) {
+      final int i = (sets.codeUnitAt(at) - 0x61) * 6;
+      return i < 0 || i + 6 > inks.length ? 0xF2F1EC : int.tryParse(inks.substring(i, i + 6), radix: 16) ?? 0xF2F1EC;
+    }
+
+    return <TeamColors>[for (int s = 0; s + 1 < sets.length; s += 2) TeamColors(ink(s), ink(s + 1))];
+  }
 }
 
 /// Talks to the scoreboard over an open Bluetooth connection.

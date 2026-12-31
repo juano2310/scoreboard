@@ -30,6 +30,20 @@ struct Game {
 };
 const uint8_t GAME_VER = 3;
 
+// The team colours, and the sets of two to choose from. A saved game keeps the number of its set, so
+// new ones go at the end.
+enum { I_ORANGE, I_SKY, I_RED, I_GREEN, I_YELLOW, I_VIOLET, I_WHITE, I_BLUE, I_PINK, I_CYAN, INK_COUNT };
+const uint8_t INK[INK_COUNT][3] = {
+  {255, 106, 61}, {87, 166, 255}, {255, 60, 60}, {60, 220, 110}, {255, 205, 40},
+  {190, 110, 255}, {242, 241, 236}, {50, 100, 255}, {255, 80, 180}, {40, 215, 225},
+};
+const uint8_t SETS[][2] = {
+  {I_ORANGE, I_SKY}, {I_RED, I_GREEN}, {I_YELLOW, I_VIOLET}, {I_WHITE, I_WHITE},
+  {I_RED, I_BLUE}, {I_BLUE, I_YELLOW}, {I_GREEN, I_VIOLET}, {I_PINK, I_CYAN},
+  {I_ORANGE, I_GREEN}, {I_RED, I_WHITE}, {I_BLUE, I_WHITE}, {I_GREEN, I_WHITE},
+};
+const int SET_COUNT = (int)(sizeof(SETS) / sizeof(SETS[0]));
+
 Game g;
 Game undoBuf[UNDO_N];
 int undoN;
@@ -314,7 +328,7 @@ void menuTap(int id) {
       snd(SB_SND_TICK); break;
     }
     case M_SWAP: g.swap ^= 1; snd(SB_SND_TICK); touch(); break;
-    case M_COLORS: g.colors = (uint8_t)((g.colors + 1) % 4); snd(SB_SND_TICK); touch(); break;
+    case M_COLORS: g.colors = (uint8_t)((g.colors + 1) % SET_COUNT); snd(SB_SND_TICK); touch(); break;
     case M_BRIGHT: g.bright = (uint8_t)((g.bright + 1) % 4); snd(SB_SND_TICK); touch(); break;
     case M_ADD: wantsButton = 1; menu = 0; snd(SB_SND_TICK); break;
     default: menu = 0; snd(SB_SND_TICK); break;
@@ -397,14 +411,10 @@ int clockSeconds() {
 
 // ------------------------------------------------------------------ drawing
 const uint8_t BONE[3] = {242, 241, 236};
-const uint8_t DIM[3] = {96, 95, 88};
+const uint8_t DIM[3] = {165, 163, 154};      // the panel shows this at about a third of BONE's light
+const uint8_t SKY[3] = {110, 190, 255};      // the top line of the menu and the notes
+const uint8_t ACCENT[3] = {255, 106, 61};    // what is set now
 const uint8_t FAINT[3] = {44, 44, 40};
-const uint8_t PAL[4][2][3] = {
-  {{255, 106, 61}, {87, 166, 255}},    // orange and blue
-  {{255, 60, 60}, {60, 220, 110}},     // red and green
-  {{255, 205, 40}, {190, 110, 255}},   // yellow and violet
-  {{242, 241, 236}, {242, 241, 236}},  // both white
-};
 
 void px(int x, int y, const uint8_t *c) {
   if (x < 0 || y < 0 || x >= SB_W || y >= SB_H) return;
@@ -415,6 +425,8 @@ void rect(int x, int y, int w, int h, const uint8_t *c) {
 }
 int len(const char *s) { int n = 0; while (s && s[n]) n++; return n; }
 
+// The small font has room for only three columns, so its N looks as if two lamps were out: use the
+// large one for anything with an N in it.
 void glyph(int x, int y, char ch, const uint8_t *c, bool small) {
   if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
   if (ch < 32 || ch > 95) ch = '?';
@@ -487,7 +499,7 @@ void plus(int side, int v, const uint8_t *c) {         // the value chooser: "+3
 bool blinkOn() { return (nowMs / 400) & 1; }
 // what is drawn on the left (0) or right (1) belongs to this team
 int teamAt(int side) { return g.swap ? side ^ 1 : side; }
-const uint8_t *teamColor(int team) { return PAL[g.colors & 3][team]; }
+const uint8_t *teamColor(int team) { return INK[SETS[g.colors][team]]; }
 
 void pips(int side, int n) {
   const uint8_t *c = teamColor(teamAt(side));
@@ -508,8 +520,8 @@ void drawRally() {
       if (S.servers == 2) { char n[2] = {(char)('0' + g.serverNum), 0}; text(30, 10, n, DIM, true); }
     }
   }
-  if (g.over) textC(32, 1, "WIN", teamColor(g.winner), true);
-  else if (g.setBreak) textC(32, 1, "SET", BONE, true);
+  if (g.over) textC(32, 1, "WIN", teamColor(g.winner), false);
+  else if (g.setBreak) textC(32, 1, "SET", BONE, false);
 }
 
 void drawTennis() {
@@ -524,7 +536,7 @@ void drawTennis() {
     else { int i = g.pts[t] > 3 ? 3 : g.pts[t]; bigPair(side, PT[i][0], PT[i][1], c); }
     if (g.server == t) serveDot(side);
   }
-  if (g.over) { textC(32, 1, "WIN", teamColor(g.winner), true); return; }
+  if (g.over) { textC(32, 1, "WIN", teamColor(g.winner), false); return; }
   char s[6] = {(char)('0' + g.games[teamAt(0)]), '-', (char)('0' + g.games[teamAt(1)]), 0};
   textC(32, 0, s, BONE, false);
   if (g.tiebreak) text(28, 10, "TB", DIM, true);
@@ -543,7 +555,7 @@ void drawTimed() {
   textC(32, 0, s, g.running ? BONE : DIM, false);
   char lab[4] = {S.plabel, (char)('1' + g.period), 0, 0};
   if (g.over) { lab[0] = S.plabel == 'H' ? 'F' : 'E'; lab[1] = S.plabel == 'H' ? 'T' : 'N'; lab[2] = S.plabel == 'H' ? 0 : 'D'; }
-  if (g.over || !g.periodEnd || blinkOn()) text(1, 1, lab, g.over ? BONE : DIM, true);
+  if (g.over || !g.periodEnd || blinkOn()) text(1, 0, lab, g.over ? BONE : DIM, false);
   if (!g.running && !g.over) { rect(58, 1, 1, 4, DIM); rect(60, 1, 1, 4, DIM); }       // pause mark
 }
 
@@ -561,12 +573,12 @@ void drawChess() {
       seg(x + 20, 11, MED_W, MED_H, MED_T, SEG[sec % 10], c);
     } else { char s[8]; mmss(s, sec); textC(cx, 13, s, c, false); }
     if (active) rect(cx - 13, 26, 27, 2, teamColor(t));
-    if (g.over && g.winner == t && blinkOn()) textC(cx, 26, "WIN", teamColor(t), true);
+    if (g.over && g.winner == t && blinkOn()) textC(cx, 26, "WIN", teamColor(t), false);
   }
   if (g.turn < 0) textC(32, 1, "PRESS TO START", DIM, true);
-  else if (g.over) textC(32, 1, "TIME", BONE, true);
-  else if (!g.running) textC(32, 1, "PAUSED", DIM, true);
-  else { char s[12] = "MOVE "; num(s + 5, g.moves / 2 + 1, 1); textC(32, 1, s, DIM, true); }
+  else if (g.over) textC(32, 1, "TIME", BONE, false);
+  else if (!g.running) textC(32, 1, "PAUSED", DIM, false);
+  else { char s[12] = "MOVE "; num(s + 5, g.moves / 2 + 1, 1); textC(32, 1, s, DIM, false); }
 }
 
 void drawBase() {
@@ -575,7 +587,7 @@ void drawBase() {
     if (g.over && g.winner == t && !blinkOn()) continue;
     score(side, g.pts[t], teamColor(t));
   }
-  if (g.over) { textC(32, 1, "FINAL", BONE, true); return; }
+  if (g.over) { textC(32, 1, "FINAL", BONE, false); return; }
   char s[4]; num(s, g.inning, 1);
   int w = 7 + len(s) * 5, x = 32 - w / 2;
   for (int i = 0; i < 3; i++) rect(x + (g.half ? i : 2 - i), 1 + i, 5 - 2 * (g.half ? i : 2 - i), 1, BONE);   // up = top
@@ -585,7 +597,7 @@ void drawBase() {
 
 void drawTimer() {
   int sec = clockSeconds();
-  const uint8_t *c = g.running ? BONE : (g.clock == 0 && blinkOn()) ? PAL[0][0] : DIM;
+  const uint8_t *c = g.running ? BONE : (g.clock == 0 && blinkOn()) ? ACCENT : DIM;
   int m = sec / 60, s = sec % 60, x = 5, y = 6;
   seg(x, y, BIG_W, BIG_H, BIG_T, SEG[m / 10 % 10], c);
   seg(x + 12, y, BIG_W, BIG_H, BIG_T, SEG[m % 10], c);
@@ -594,11 +606,13 @@ void drawTimer() {
   seg(x + 42, y, BIG_W, BIG_H, BIG_T, SEG[s % 10], c);
 }
 
-void card(const char *top, const char *l1, const char *l2, const uint8_t *c2) {
-  if (top) text(1, 0, top, DIM, true);
-  if (l2 && l2[0]) { textC(32, 9, l1, BONE, false); textC(32, 19, l2, c2, false); }
-  else textC(32, 14, l1, BONE, false);
+void card(const char *top, const char *l1, const char *l2, const uint8_t *c1, const uint8_t *c2) {
+  if (top) text(1, 0, top, SKY, false);
+  if (l2 && l2[0]) { textC(32, 10, l1, c1, false); textC(32, 20, l2, c2, false); }
+  else textC(32, 14, l1, c1, false);
 }
+
+void arrows() { text(0, 13, "<", DIM, false); text(60, 13, ">", DIM, false); }
 
 void drawMenu() {
   char top[16];
@@ -607,14 +621,14 @@ void drawMenu() {
     int i = 0; const char *t = "SPORT ";
     while (t[i]) { top[i] = t[i]; i++; }
     top[i++] = a[0]; top[i++] = a[1]; top[i++] = '/'; top[i++] = b[0]; top[i++] = b[1]; top[i] = 0;
-    card(top, SPORTS[mSport].l1, SPORTS[mSport].l2, BONE);
+    card(top, SPORTS[mSport].l1, SPORTS[mSport].l2, BONE, BONE);
   } else {
     const Sport &S = sp();
     const char *l1 = "", *l2 = ""; char v[8]; v[0] = 0;
     switch (mItems[mItem]) {
       case M_NEXT: l1 = "NEXT"; l2 = S.plabel == 'H' ? "HALF" : S.plabel == 'Q' ? "QUARTER" : "PERIOD"; break;
       case M_NEW: l1 = "NEW GAME"; break;
-      case M_SPORT: l1 = "SPORT"; l2 = S.l2[0] ? S.l2 : S.l1; break;
+      case M_SPORT: card("SPORT", S.l1, S.l2, ACCENT, ACCENT); arrows(); return;   // the name can need both lines
       case M_OPT0: case M_OPT1: {
         const Opt &o = S.opt[mItems[mItem] == M_OPT0 ? 0 : 1];
         l1 = o.label;
@@ -623,27 +637,27 @@ void drawMenu() {
         l2 = v; break;
       }
       case M_SWAP: l1 = "SWAP"; l2 = "SIDES"; break;
-      case M_COLORS: l1 = "COLORS"; v[0] = (char)('1' + g.colors); v[1] = 0; l2 = v; break;
+      case M_COLORS: l1 = "COLORS"; num(v, g.colors + 1, 1); l2 = v; break;
       case M_BRIGHT: l1 = "BRIGHT"; v[0] = (char)('1' + g.bright); v[1] = 0; l2 = v; break;
       case M_ADD: l1 = "ADD"; l2 = "BUTTON"; break;
       default: l1 = "BACK"; break;
     }
-    card("MENU", l1, l2, PAL[0][0]);
-    if (mItems[mItem] == M_COLORS) { rect(22, 28, 8, 2, PAL[g.colors][0]); rect(34, 28, 8, 2, PAL[g.colors][1]); }
+    card("MENU", l1, l2, BONE, ACCENT);
+    if (mItems[mItem] == M_COLORS) { rect(9, 20, 14, 7, teamColor(0)); rect(41, 20, 14, 7, teamColor(1)); }
   }
-  text(0, 13, "<", DIM, false); text(60, 13, ">", DIM, false);
+  arrows();
 }
 
 // Both cover the whole picture, so they read well from across a room.
 void drawNote() {
   if (noteKind == SB_NOTE_CODE) {
-    textC(32, 3, "PAIRING CODE", DIM, true);
+    textC(32, 3, "PAIRING CODE", SKY, false);
     int v = noteValue, div = 100000;
     for (int i = 0; i < 6; i++, div /= 10) seg(6 + i * 8 + (i > 2 ? 4 : 0), 13, MED_W, MED_H, MED_T, SEG[v / div % 10], BONE);
     return;
   }
   if (noteKind == SB_NOTE_JOIN) {
-    textC(32, 3, "ADD A BUTTON", DIM, true);
+    textC(32, 3, "ADD A BUTTON", SKY, false);
     int v = noteValue > 99 ? 99 : noteValue;
     if (v > 9) seg(24, 14, MED_W, MED_H, MED_T, SEG[v / 10], BONE);
     seg(v > 9 ? 33 : 29, 14, MED_W, MED_H, MED_T, SEG[v % 10], BONE);
@@ -652,11 +666,11 @@ void drawNote() {
   if (noteKind == SB_NOTE_ADDED) {
     static const char *const WHICH[3] = {"LEFT", "BAR", "RIGHT"};
     int w = noteValue > 2 ? 1 : noteValue;
-    textC(32, 3, "BUTTON ADDED", DIM, true);
+    textC(32, 3, "BUTTON ADDED", SKY, false);
     textC(32, 15, WHICH[w], w == 1 ? BONE : teamColor(teamAt(w == 0 ? 0 : 1)), false);
     return;
   }
-  textC(32, 3, "UPDATING", DIM, true);
+  textC(32, 3, "UPDATING", SKY, false);
   char s[8]; num(s, noteValue, 1);
   int n = len(s); s[n] = '%'; s[n + 1] = 0;
   textC(32, 11, s, BONE, false);
@@ -668,7 +682,7 @@ void render() {
   for (unsigned i = 0; i < sizeof(fb); i++) fb[i] = 0;
   if (noteKind) { drawNote(); return; }
   if (menu) { drawMenu(); return; }
-  if (cardUntil) { card(0, sp().l1, sp().l2, BONE); return; }
+  if (cardUntil) { card(0, sp().l1, sp().l2, BONE, BONE); return; }
   switch (sp().kind) {
     case K_RALLY: drawRally(); break;
     case K_TENNIS: drawTennis(); break;
@@ -741,7 +755,8 @@ int sb_load(const uint8_t *buf, int n) {
   uint8_t *a = (uint8_t *)&g;
   for (unsigned i = 0; i < sizeof(Game); i++) a[i] = buf[i];
   g.running = 0;                                       // a clock never restarts on its own
-  g.colors &= 3; g.bright &= 3;
+  if (g.colors >= SET_COUNT) g.colors = 0;             // saved by a firmware that had more
+  g.bright &= 3;
   undoN = 0; pend[0] = pend[1] = -1; menu = 0; cardUntil = 0;
   breakUntil = 0;                                      // a set break ends at the next tick
   return 1;
@@ -827,11 +842,14 @@ int sb_opt_is_switch(int k) { return optAt(k) && optAt(k)->param == P_GOLDEN; }
 int sb_opt(int k) { return optAt(k) ? g.opt[k] : 0; }
 void sb_set_opt(int k, int i) { if (optAt(k)) setOption(k, i); }
 void sb_set_brightness(int i) { if (i >= 0 && i < 4) { g.bright = (uint8_t)i; touch(); } }
-int sb_colors(void) { return g.colors & 3; }
-void sb_set_colors(int i) { if (i >= 0 && i < 4) { g.colors = (uint8_t)i; touch(); } }
-uint32_t sb_color(int set, int team) {
-  const uint8_t *c = PAL[set & 3][team & 1];
-  return (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | c[2];
+int sb_colors(void) { return g.colors; }
+int sb_color_sets(void) { return SET_COUNT; }
+void sb_set_colors(int i) { if (i >= 0 && i < SET_COUNT) { g.colors = (uint8_t)i; touch(); } }
+int sb_color_ink(int set, int team) { return set >= 0 && set < SET_COUNT ? SETS[set][team & 1] : 0; }
+int sb_inks(void) { return INK_COUNT; }
+uint32_t sb_ink(int i) {
+  if (i < 0 || i >= INK_COUNT) return 0;
+  return (uint32_t)INK[i][0] << 16 | (uint32_t)INK[i][1] << 8 | INK[i][2];
 }
 void sb_swap_sides(void) { if (sp().kind != K_TIMER) { g.swap ^= 1; touch(); } }
 

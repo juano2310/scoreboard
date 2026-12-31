@@ -45,10 +45,13 @@ int sb_link_status(char *out, int cap, const char *board, const char *version, i
     for (int i = 0; i < sb_opt_choices(k); i++) o.add(i ? ",%d" : "%d", sb_opt_value(k, i));
     o.add("]}");
   }
-  o.add("],\"pal\":[");
-  for (int s = 0; s < 4; s++)
-    o.add("%s\"%06lx%06lx\"", s ? "," : "", (unsigned long)sb_color(s, 0), (unsigned long)sb_color(s, 1));
-  o.add(more && *more ? "],%s}" : "]%s}", more ? more : "");
+  // Every colour once, six digits each, then two letters for each set: a is the first colour. Written
+  // out in full, the sets would not fit in one Bluetooth value.
+  o.add("],\"inks\":\"");
+  for (int i = 0; i < sb_inks(); i++) o.add("%06lx", (unsigned long)sb_ink(i));
+  o.add("\",\"sets\":\"");
+  for (int s = 0; s < sb_color_sets(); s++) o.add("%c%c", 'a' + sb_color_ink(s, 0), 'a' + sb_color_ink(s, 1));
+  o.add(more && *more ? "\",%s}" : "\"%s}", more ? more : "");
   return o.done();
 }
 

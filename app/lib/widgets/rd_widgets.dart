@@ -338,9 +338,13 @@ class RdChoice extends StatelessWidget {
     required this.onChosen,
     this.detail,
     this.action,
+    this.perRow,
   });
 
   final String name;
+
+  /// How many choices stand side by side. All of them when it is left out.
+  final int? perRow;
 
   /// A label beside the name.
   final String? detail;
@@ -363,6 +367,7 @@ class RdChoice extends StatelessWidget {
     final ValueChanged<int>? tell = onChosen;
     final String? more = detail;
     final Widget? end = action;
+    final int across = perRow ?? choices.length;
     return Container(
       decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: RdColors.line))),
       padding: const EdgeInsets.symmetric(horizontal: RdSpace.s5, vertical: RdSpace.s4),
@@ -378,35 +383,36 @@ class RdChoice extends StatelessWidget {
             ],
           ),
           const SizedBox(height: RdSpace.s3),
-          Row(
-            children: <Widget>[
-              for (int i = 0; i < choices.length; i++)
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    selected: i == chosen,
-                    label: '$name ${i + 1}',
-                    child: InkWell(
-                      onTap: tell == null || i == chosen ? null : () => tell(i),
-                      child: Container(
-                        height: RdSpace.control,
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(horizontal: RdSpace.s1),
-                        decoration: BoxDecoration(
-                          color: i == chosen ? RdColors.text : null,
-                          border: Border.all(color: i == chosen ? RdColors.text : RdColors.line),
-                        ),
-                        child: choices[i](i == chosen ? RdColors.bg : RdColors.text),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          for (int first = 0; first < choices.length; first += across)
+            Row(
+              children: <Widget>[
+                for (int i = first; i < first + across; i++)
+                  Expanded(child: i < choices.length ? _choice(i, tell) : const SizedBox.shrink()),
+              ],
+            ),
         ],
       ),
     );
   }
+
+  Widget _choice(int i, ValueChanged<int>? tell) => Semantics(
+        button: true,
+        selected: i == chosen,
+        label: '$name ${i + 1}',
+        child: InkWell(
+          onTap: tell == null || i == chosen ? null : () => tell(i),
+          child: Container(
+            height: RdSpace.control,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: RdSpace.s1),
+            decoration: BoxDecoration(
+              color: i == chosen ? RdColors.text : null,
+              border: Border.all(color: i == chosen ? RdColors.text : RdColors.line),
+            ),
+            child: choices[i](i == chosen ? RdColors.bg : RdColors.text),
+          ),
+        ),
+      );
 }
 
 /// A strip for something that went wrong. A tap takes it away.

@@ -169,6 +169,50 @@ static void everySportDraws() {
   }
 }
 
+// ---------------------------------------------------------------- the menu's pictures
+static std::vector<uint8_t> menuLines() {                 // the picture below the top line
+  const uint8_t *f = sb_frame(); return std::vector<uint8_t>(f + SB_W * 8 * 3, f + SB_W * SB_H * 3);
+}
+static uint32_t lamp(int x, int y) { const uint8_t *p = sb_frame() + (y * SB_W + x) * 3; return (uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2]; }
+
+static void menuPictures() {
+  // the menu shows the whole name of the sport: no two sports may look the same there
+  std::vector<std::vector<uint8_t>> seen;
+  for (int i = 0; i < sb_sport_count(); i++) {
+    bool found = false;
+    for (int k = 0; k < 4 && !found; k++) {               // "sport" is the item that opens the list
+      start(sb_sport_name(i)); hold(SB_BAR); taps(SB_RIGHT, k);
+      std::vector<uint8_t> at = menuLines();
+      tap(SB_BAR);
+      if (G(SB_G_MENU) != 2) continue;
+      found = true;
+      for (auto &s : seen) CHECK(s != at);
+      seen.push_back(at);
+    }
+    CHECK(found);
+  }
+
+  // the N of MENU has its diagonal and both its legs, corner to corner
+  start("Table tennis"); hold(SB_BAR);
+  for (int y = 0; y < 6; y++) { CHECK(lamp(11, y) != 0); CHECK(lamp(14, y) != 0); }
+
+  // every colour set is reached with the bar, comes back round, and is saved; an unknown one is not used
+  EQ(sb_color_sets(), 12);
+  start("Table tennis");
+  for (int s = 0; s < sb_color_sets(); s++) {
+    sb_set_colors(s); T += 20; sb_tick(T);
+    uint8_t buf[256]; int n = sb_save(buf, sizeof buf); sb_set_colors(0); EQ(sb_load(buf, n), 1); EQ(sb_colors(), s);
+    sb_tick(T); CHECK(sb_ink(sb_color_ink(s, 0)) != 0 && sb_ink(sb_color_ink(s, 1)) != 0);
+    for (int o = 0; o < s; o++) CHECK(sb_color_ink(o, 0) != sb_color_ink(s, 0) || sb_color_ink(o, 1) != sb_color_ink(s, 1));
+  }
+  uint8_t buf[256]; int n = sb_save(buf, sizeof buf); buf[5] = 200; EQ(sb_load(buf, n), 1); EQ(sb_colors(), 0);
+  start("Table tennis"); hold(SB_BAR); taps(SB_RIGHT, 5);   // new game, sport, best of, points, swap, colours
+  for (int s = 1; s <= sb_color_sets(); s++) {
+    tap(SB_BAR); EQ(sb_colors(), s % sb_color_sets());
+    EQ((int)lamp(12, 22), (int)sb_ink(sb_color_ink(sb_colors(), 0))); EQ((int)lamp(50, 22), (int)sb_ink(sb_color_ink(sb_colors(), 1)));
+  }
+}
+
 // ---------------------------------------------------------------- the app's side
 static std::vector<uint8_t> pack() { std::vector<uint8_t> b(SB_PACK_MAX); b.resize((size_t)sb_pack(b.data(), (int)b.size())); return b; }
 
@@ -223,7 +267,7 @@ static void remote() {
   EQ(G(SB_G_PTS_L), 2);                                   // an option does not end the game
   cmd({'O', 1, 9}); cmd({'O', 7, 0}); EQ(sb_opt(1), 1);   // there is no such choice
   cmd({'W'}); EQ(G(SB_G_SWAP), 1); cmd({'T', 0}); EQ(G(SB_G_PTS_R), 1);
-  cmd({'C', 2}); EQ(sb_colors(), 2); cmd({'C', 4}); EQ(sb_colors(), 2);
+  cmd({'C', 2}); EQ(sb_colors(), 2); cmd({'C', 11}); EQ(sb_colors(), 11); cmd({'C', 12}); EQ(sb_colors(), 11);
   cmd({'L', 0}); EQ(sb_brightness(), 0); cmd({'L', 200}); EQ(sb_brightness(), 0);
   cmd({'G'}); EQ(G(SB_G_PTS_L), 0);
   cmd({'S', (uint8_t)find("Basketball")}); EQ(sb_sport(), find("Basketball")); cmd({'S', 250}); EQ(sb_sport(), find("Basketball"));
@@ -282,7 +326,10 @@ static void pictures(const char *d) {
   start("Pickleball"); tap(SB_RIGHT); taps(SB_RIGHT, 6); tap(SB_LEFT); tap(SB_LEFT); taps(SB_LEFT, 4); tap(SB_RIGHT); settle(); dump(d, "pickleball");
   start("Countdown"); tap(SB_BAR); run(83000); settle(); dump(d, "countdown");
   start("Table tennis"); hold(SB_BAR); tap(SB_RIGHT); tap(SB_BAR); taps(SB_RIGHT, 7); settle(); dump(d, "menu-sport");
+  start("Table tennis"); hold(SB_BAR); settle(); dump(d, "menu"); tap(SB_RIGHT); settle(); dump(d, "menu-current-sport");
   start("Table tennis"); hold(SB_BAR); taps(SB_RIGHT, 2); settle(); dump(d, "menu-option");
+  start("Table tennis"); hold(SB_BAR); taps(SB_RIGHT, 5);
+  for (int s = 0; s < sb_color_sets(); s++) { sb_set_colors(s); settle(); dump(d, ("menu-colors-" + std::to_string(s + 1)).c_str()); }
   start("Badminton"); taps(SB_LEFT, 21); endBreak(); taps(SB_LEFT, 21); settle(); dump(d, "win");
   sb_note(SB_NOTE_CODE, 280417); settle(); dump(d, "pairing"); sb_note(SB_NOTE_UPDATE, 64); settle(); dump(d, "update");
   sb_note(SB_NOTE_JOIN, 47); settle(); dump(d, "join"); sb_note(SB_NOTE_ADDED, 0); settle(); dump(d, "added");
@@ -309,7 +356,7 @@ int main(int argc, char **argv) {
   if (argc > 2 && !strcmp(argv[1], "--app")) { samples(argv[2]); return 0; }
   if (argc > 1) { pictures(argv[1]); return 0; }
   tableTennis(); undoAndSwap(); badminton(); volleyball(); pickleball(); tennis(); soccer(); basketball();
-  chess(); baseball(); menuAndSave(); everySportDraws(); packing(); remote();
+  chess(); baseball(); menuAndSave(); everySportDraws(); menuPictures(); packing(); remote();
   printf("%d sports, %d checks, %d failed\n", sb_sport_count(), checks, fails);
   return fails ? 1 : 0;
 }

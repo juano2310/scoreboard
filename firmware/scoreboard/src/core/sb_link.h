@@ -19,6 +19,6 @@ int sb_link_sport(int i, char *out, int cap, int longest);
 //   'N'                   end the period
 //   'O' option choice     one of the sport's own options
 //   'W'                   swap sides
-//   'C' 0..3              colours
+//   'C' set               colours
 //   'L' 0..3              brightness
 int sb_link_run(const uint8_t *command, int n, uint32_t now_ms);

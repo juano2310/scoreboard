@@ -36,8 +36,8 @@ from the socket to the driver board (20 cm should cover it).
 
 In the menu the side buttons move, the bar chooses, and holding the bar leaves. The menu has: next
 half or quarter, new game, sport, the sport's own options (points, best of, minutes), swap sides,
-colours and brightness. The game is saved two seconds after every change, so a power cut does not
-lose the score.
+colours (12 pairs) and brightness. The game is saved two seconds after every change, so a power cut
+does not lose the score.
 
 Sports where a score can be worth more than one (basketball, rugby, American football) open a
 chooser: the first press shows the most common value, each further press the next one, and the
