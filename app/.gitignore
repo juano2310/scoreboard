@@ -46,3 +46,9 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Made by flutter create and tool/setup_platforms.dart, see the README
+/.metadata
+/android/
+/ios/
+/web/
