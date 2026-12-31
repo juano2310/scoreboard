@@ -41,6 +41,7 @@ int8_t pend[2];
 uint32_t pendT[2];
 uint32_t breakUntil, cardUntil;
 uint8_t sndQ[8]; int sndN;
+int noteKind, noteValue;                // see sb_note
 
 enum { M_NEXT, M_NEW, M_SPORT, M_OPT0, M_OPT1, M_SWAP, M_COLORS, M_BRIGHT, M_EXIT };
 uint8_t menu;                        // 0 game, 1 menu, 2 choosing a sport
@@ -269,6 +270,18 @@ void buildMenu() {
   mItems[mCount++] = M_COLORS; mItems[mCount++] = M_BRIGHT; mItems[mCount++] = M_EXIT;
 }
 
+void setOption(int k, int i) {
+  const Sport &S = sp();
+  const Opt &o = S.opt[k];
+  if (!o.label || i < 0 || i >= o.n) return;
+  g.opt[k] = (uint8_t)i;
+  g.p[o.param] = o.v[i];
+  // a new length only reaches a clock that has not started
+  if (S.kind == K_CHESS && g.turn < 0) g.chess[0] = g.chess[1] = (uint32_t)g.p[P_MINUTES] * 60000u;
+  if (S.kind == K_TIMER && !g.running) g.clock = (uint32_t)g.p[P_MINUTES] * 60000u;
+  touch();
+}
+
 void newGame() { pushUndo(); applyOptions(); resetGame(); snd(SB_SND_SET); touch(); }
 
 void selectSport(int i) {
@@ -294,13 +307,8 @@ void menuTap(int id) {
     case M_SPORT: menu = 2; mSport = g.sport; snd(SB_SND_TICK); break;
     case M_OPT0: case M_OPT1: {
       int k = mItems[mItem] == M_OPT0 ? 0 : 1;
-      const Opt &o = S.opt[k];
-      g.opt[k] = (uint8_t)((g.opt[k] + 1) % o.n);
-      g.p[o.param] = o.v[g.opt[k]];
-      // a new length only reaches a clock that has not started
-      if (S.kind == K_CHESS && g.turn < 0) g.chess[0] = g.chess[1] = (uint32_t)g.p[P_MINUTES] * 60000u;
-      if (S.kind == K_TIMER && !g.running) g.clock = (uint32_t)g.p[P_MINUTES] * 60000u;
-      snd(SB_SND_TICK); touch(); break;
+      setOption(k, (g.opt[k] + 1) % S.opt[k].n);
+      snd(SB_SND_TICK); break;
     }
     case M_SWAP: g.swap ^= 1; snd(SB_SND_TICK); touch(); break;
     case M_COLORS: g.colors = (uint8_t)((g.colors + 1) % 4); snd(SB_SND_TICK); touch(); break;
@@ -621,8 +629,25 @@ void drawMenu() {
   text(0, 13, "<", DIM, false); text(60, 13, ">", DIM, false);
 }
 
+// Both cover the whole picture, so they read well from across a room.
+void drawNote() {
+  if (noteKind == SB_NOTE_CODE) {
+    textC(32, 3, "PAIRING CODE", DIM, true);
+    int v = noteValue, div = 100000;
+    for (int i = 0; i < 6; i++, div /= 10) seg(6 + i * 8 + (i > 2 ? 4 : 0), 13, MED_W, MED_H, MED_T, SEG[v / div % 10], BONE);
+    return;
+  }
+  textC(32, 3, "UPDATING", DIM, true);
+  char s[8]; num(s, noteValue, 1);
+  int n = len(s); s[n] = '%'; s[n + 1] = 0;
+  textC(32, 11, s, BONE, false);
+  rect(6, 22, 52, 5, FAINT);
+  rect(6, 22, 52 * noteValue / 100, 5, BONE);
+}
+
 void render() {
   for (unsigned i = 0; i < sizeof(fb); i++) fb[i] = 0;
+  if (noteKind) { drawNote(); return; }
   if (menu) { drawMenu(); return; }
   if (cardUntil) { card(0, sp().l1, sp().l2, BONE); return; }
   switch (sp().kind) {
@@ -644,7 +669,7 @@ void sb_init(void) {
   uint8_t *b = (uint8_t *)&g;
   for (unsigned i = 0; i < sizeof(Game); i++) b[i] = 0;
   g.ver = GAME_VER; g.bright = 2;
-  undoN = 0; sndN = 0; menu = 0; nowMs = lastMs = 0; changes = 0; cardUntil = 0;
+  undoN = 0; sndN = 0; menu = 0; noteKind = 0; nowMs = lastMs = 0; changes = 0; cardUntil = 0;
   for (int i = 0; i < 3; i++) { btn[i].down = 0; btn[i].fired = 0; btn[i].t0 = 0; }
   applyOptions(); resetGame(); render();
 }
@@ -730,6 +755,95 @@ int sb_get(int what) {
     case SB_G_MENU: return menu;
   }
   return 0;
+}
+
+void sb_tap(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; onTap(id); } }
+void sb_hold(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; onHold(id); } }
+
+const char *sb_button_label(int id) {
+  bool bar = id == SB_BAR;
+  if (id < 0 || id > 2) return "";
+  if (menu) return bar ? "Choose" : id == SB_LEFT ? "Previous" : "Next";
+  if (g.over) return bar ? "New game" : "";
+  if (g.setBreak) return "Next set";
+  const Sport &S = sp();
+  switch (S.kind) {
+    case K_RALLY: return bar ? "" : S.serve == SV_SIDEOUT ? "Rally won" : "Point";
+    case K_TENNIS: return bar ? "" : "Point";
+    case K_TIMED:
+      if (!bar) return "Score";
+      if (g.running) return "Stop";
+      if (!g.periodEnd) return "Start";
+      if (g.period + 1 >= g.p[P_PERIODS]) return "End game";
+      return S.plabel == 'H' ? "Next half" : S.plabel == 'Q' ? "Next quarter" : "Next period";
+    case K_CHESS:
+      if (bar) return g.turn < 0 ? "" : g.running ? "Pause" : "Go on";
+      return g.turn < 0 || (g.running && g.turn == teamOf(id)) ? "Done" : "";
+    case K_BASE: return bar ? "Out" : "Run";
+    default:
+      if (bar) return g.clock == 0 ? "Reset" : g.running ? "Stop" : "Start";
+      return g.running ? "" : id == SB_LEFT ? "1 min less" : "1 min more";
+  }
+}
+
+int sb_can_next_period(void) { return sp().kind == K_TIMED && !g.over; }
+int sb_next_period(void) {
+  if (!sb_can_next_period()) return 0;
+  nextPeriod(); menu = 0; return 1;
+}
+
+int sb_in_play(void) {
+  if (g.over) return 0;
+  if (sp().kind == K_TIMER) return g.running;
+  return g.pts[0] || g.pts[1] || g.sets[0] || g.sets[1] || g.games[0] || g.games[1] || g.outs || g.half ||
+         g.inning > 1 || g.period || g.turn >= 0 || (sp().kind == K_TIMED && g.clock > 0);
+}
+
+static const Opt *optAt(int k) { return k >= 0 && k < 2 && sp().opt[k].label ? &sp().opt[k] : 0; }
+int sb_opt_count(void) { return (optAt(0) ? 1 : 0) + (optAt(1) ? 1 : 0); }
+const char *sb_opt_label(int k) { return optAt(k) ? optAt(k)->label : ""; }
+int sb_opt_choices(int k) { return optAt(k) ? optAt(k)->n : 0; }
+int sb_opt_value(int k, int i) { return optAt(k) && i >= 0 && i < optAt(k)->n ? optAt(k)->v[i] : 0; }
+int sb_opt_is_switch(int k) { return optAt(k) && optAt(k)->param == P_GOLDEN; }
+int sb_opt(int k) { return optAt(k) ? g.opt[k] : 0; }
+void sb_set_opt(int k, int i) { if (optAt(k)) setOption(k, i); }
+void sb_set_brightness(int i) { if (i >= 0 && i < 4) { g.bright = (uint8_t)i; touch(); } }
+int sb_colors(void) { return g.colors & 3; }
+void sb_set_colors(int i) { if (i >= 0 && i < 4) { g.colors = (uint8_t)i; touch(); } }
+uint32_t sb_color(int set, int team) {
+  const uint8_t *c = PAL[set & 3][team & 1];
+  return (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | c[2];
+}
+void sb_swap_sides(void) { if (sp().kind != K_TIMER) { g.swap ^= 1; touch(); } }
+
+void sb_note(int what, int value) {
+  noteKind = what;
+  noteValue = value < 0 ? 0 : what == SB_NOTE_UPDATE && value > 100 ? 100 : value;
+}
+
+int sb_pack(uint8_t *out, int cap) {
+  uint8_t pal[16][3]; int n = 0;
+  uint8_t at[SB_W * SB_H];
+  for (int i = 0; i < SB_W * SB_H; i++) {
+    const uint8_t *c = fb + i * 3;
+    int k = 0;
+    while (k < n && (pal[k][0] != c[0] || pal[k][1] != c[1] || pal[k][2] != c[2])) k++;
+    if (k == n && n < 16) { pal[n][0] = c[0]; pal[n][1] = c[1]; pal[n][2] = c[2]; n++; }
+    at[i] = (uint8_t)(k < 16 ? k : 15);                // no picture has more than 16: the tests make sure
+  }
+  int w = 0;
+  if (cap < 1 + n * 3) return 0;
+  out[w++] = (uint8_t)n;
+  for (int k = 0; k < n; k++) for (int j = 0; j < 3; j++) out[w++] = pal[k][j];
+  for (int i = 0; i < SB_W * SB_H;) {
+    int r = 1;
+    while (i + r < SB_W * SB_H && r < 271 && at[i + r] == at[i]) r++;
+    if (w + (r < 16 ? 1 : 2) > cap) return 0;
+    out[w++] = (uint8_t)(at[i] << 4 | (r < 16 ? r - 1 : 15));
+    if (r >= 16) out[w++] = (uint8_t)(r - 16);
+    i += r;
+  }
+  return w;
 }
 
 }  // extern "C"

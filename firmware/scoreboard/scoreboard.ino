@@ -5,9 +5,11 @@
 //   - the LED panel            ESP32-HUB75-MatrixPanel-DMA
 //   - the button board         PCA9536 on GPIO45 (SDA) and GPIO46 (SCL), address 0x41
 //   - saving the game          Preferences, so a power cut does not lose the score
+//   - the app                  Bluetooth: remote control and firmware updates, see ble.cpp
 //
 // Arduino IDE: board "ESP32S3 Dev Module", USB CDC On Boot "Enabled", Flash Size 16MB or larger,
-// PSRAM "OPI PSRAM". Library: "ESP32 HUB75 LED MATRIX PANEL DMA Display" by mrcodetastic.
+// PSRAM "OPI PSRAM", Partition Scheme "16M Flash (3MB APP/9.9MB FATFS)". Libraries: "ESP32 HUB75
+// LED MATRIX PANEL DMA Display" by mrcodetastic and "NimBLE-Arduino" by h2zero.
 //
 // Without the button board you can still try it: send l, b or r over serial for a press of the
 // left button, the bar or the right button, and L, B or R for a hold.
@@ -17,7 +19,11 @@
 #include <Wire.h>
 #include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
 #include "driver/gpio.h"
+#include "ble.h"
+#include "board_id.h"
 #include "src/core/sb_core.h"
+#include "src/core/sb_link.h"
+#include "updater.h"
 #include "version.h"
 
 // found in the built image by tools/pack_firmware.py, and printed when the board starts
@@ -35,7 +41,10 @@ constexpr uint8_t PCA9536_ADDR = 0x41;
 constexpr uint8_t RAW_LEFT = 0x01, RAW_BAR_L = 0x02, RAW_BAR_R = 0x04, RAW_RIGHT = 0x08;
 
 constexpr uint8_t BRIGHTNESS[4] = {24, 64, 128, 255};
+// Bench test: 0 to 3 holds that brightness and ignores the menu and the saved one. -1 for normal use.
+constexpr int FORCE_BRIGHTNESS = -1;
 constexpr uint32_t SAVE_AFTER_MS = 2000;  // write to flash at most this often
+constexpr uint32_t PROVEN_AFTER_MS = 15000;   // a new firmware that runs this long is kept
 
 MatrixPanel_I2S_DMA *panel = nullptr;
 TwoWire buttonBus = TwoWire(1);
@@ -90,19 +99,38 @@ void show() {
   const uint8_t *f = sb_frame();
   for (int y = 0; y < SB_H; y++)
     for (int x = 0; x < SB_W; x++, f += 3) panel->drawPixelRGB888(x, y, f[0], f[1], f[2]);
-  int b = sb_brightness();
+  int b = FORCE_BRIGHTNESS >= 0 ? FORCE_BRIGHTNESS : sb_brightness();
   if (b != shownBrightness) { panel->setBrightness8(BRIGHTNESS[b & 3]); shownBrightness = b; }
 }
 
-void saveIfChanged(uint32_t now) {
-  uint32_t c = sb_changes();
-  if (c == savedChanges) return;
-  if (changedAt == 0) { changedAt = now ? now : 1; return; }
-  if (now - changedAt < SAVE_AFTER_MS) return;
+void save() {
   uint8_t buf[160];
   int n = sb_save(buf, sizeof buf);
   if (n > 0) prefs.putBytes("game", buf, n);
-  savedChanges = c; changedAt = 0;
+  savedChanges = sb_changes(); changedAt = 0;
+}
+
+void saveIfChanged(uint32_t now) {
+  if (sb_changes() == savedChanges) return;
+  if (changedAt == 0) { changedAt = now ? now : 1; return; }
+  if (now - changedAt >= SAVE_AFTER_MS) save();
+}
+
+// What covers the game: the code while a phone pairs, and how far an update is.
+void showNotes() {
+  int done = updater::percent(), code = ble::pairingCode();
+  if (done >= 0) sb_note(SB_NOTE_UPDATE, done);
+  else if (code >= 0) sb_note(SB_NOTE_CODE, code);
+  else sb_note(SB_NOTE_NONE, 0);
+}
+
+// The app shows this same picture, and names its buttons after the state of the game.
+void tellApp() {
+  static uint8_t packed[SB_PACK_MAX];
+  static char json[512];
+  if (!ble::connected()) return;
+  ble::setPicture(packed, sb_pack(packed, sizeof packed));
+  if (sb_link_status(json, sizeof json, BOARD_ID, FW_VERSION, buttonsFound)) ble::setStatus(json);
 }
 
 // The sounds are decided by the core; the driver board's codec is not wired up here yet.
@@ -130,18 +158,30 @@ void setup() {
   size_t n = prefs.getBytes("game", buf, sizeof buf);
   if (n) sb_load(buf, (int)n);
   savedChanges = sb_changes();
+  ble::begin();
 }
 
 void loop() {
-  static uint32_t nextPoll = 0, nextFrame = 0;
+  static uint32_t nextPoll = 0, nextFrame = 0, nextTell = 0;
+  static bool proven = false;
   uint32_t now = millis();
-  if (now >= nextPoll) { nextPoll = now + 10; pollButtons(now); pollSerial(now); }
+  if (ble::restartWanted()) { save(); ESP.restart(); }
+  bool updating = updater::percent() >= 0;
+  if (now >= nextPoll && !updating) {                  // nobody can see the score during an update
+    nextPoll = now + 10;
+    pollButtons(now); pollSerial(now);
+    ble::Command c;
+    while (ble::next(c)) sb_link_run(c.bytes, c.n, now);
+  }
   if (now >= nextFrame) {
     nextFrame = now + 20;                              // 50 pictures a second
+    showNotes();
     sb_tick(now);
     show();
     playSounds();
     saveIfChanged(now);
   }
+  if (now >= nextTell && !updating) { nextTell = now + 100; tellApp(); }
+  if (!proven && now > PROVEN_AFTER_MS) { proven = true; updater::confirmRunning(); }
   delay(1);
 }

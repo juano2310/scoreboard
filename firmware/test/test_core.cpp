@@ -1,9 +1,12 @@
 // Rule tests for the scoreboard core. Build and run:  firmware/test/run.sh
-// With an argument it writes test/frames/*.rgb instead: raw pictures of typical moments.
+// With a folder as argument it writes *.rgb there instead: raw pictures of typical moments. With
+// --app and a folder it writes the samples the tests of the app read (app/test/samples).
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 #include "../scoreboard/src/core/sb_core.h"
+#include "../scoreboard/src/core/sb_link.h"
 
 static uint32_t T = 1000;
 static int fails = 0, checks = 0;
@@ -166,6 +169,81 @@ static void everySportDraws() {
   }
 }
 
+// ---------------------------------------------------------------- the app's side
+static std::vector<uint8_t> pack() { std::vector<uint8_t> b(SB_PACK_MAX); b.resize((size_t)sb_pack(b.data(), (int)b.size())); return b; }
+
+// what the app does with a packed picture
+static bool samePicture(const std::vector<uint8_t> &b) {
+  if (b.empty()) return false;
+  std::vector<uint8_t> px; size_t at = 1 + b[0] * 3u;
+  while (at < b.size()) {
+    int c = b[at] >> 4, n = (b[at] & 15) + 1; at++;
+    if (n == 16) { if (at >= b.size()) return false; n += b[at++]; }
+    if (c >= b[0]) return false;
+    while (n--) for (int j = 0; j < 3; j++) px.push_back(b[1 + (size_t)c * 3 + (size_t)j]);
+  }
+  return px.size() == SB_W * SB_H * 3 && !memcmp(px.data(), sb_frame(), px.size());
+}
+static void cmd(std::vector<uint8_t> c) { T += 20; EQ(sb_link_run(c.data(), (int)c.size(), T), 1); sb_tick(T); }
+static std::string status() { char b[512]; int n = sb_link_status(b, sizeof b, "64x32", "1.2.3", 1); return std::string(b, (size_t)n); }
+static bool has(const std::string &s, const char *t) { return s.find(t) != std::string::npos; }
+
+static void packing() {
+  size_t most = 0, words = 0;
+  for (int i = 0; i < sb_sport_count(); i++) {
+    start(sb_sport_name(i));
+    for (int k = 0; k < 60; k++) {                       // play a little, look into the menu, look at every picture
+      if (k == 40) hold(SB_BAR);
+      tap(k % 7 == 3 ? SB_BAR : k % 3 ? SB_LEFT : SB_RIGHT); run(k % 5 * 300);
+      std::vector<uint8_t> p = pack();
+      CHECK(samePicture(p));
+      if (p.size() > most) most = p.size();
+      std::string s = status();
+      CHECK(!s.empty());
+      if (s.size() > words) words = s.size();
+    }
+    char b[256];
+    CHECK(sb_link_sport(i, b, sizeof b, 253) > 0 && has(b, "\"d\":"));   // the usual connection takes the note too
+    CHECK(sb_link_sport(i, b, sizeof b, 100) > 0 && strlen(b) <= 100);      // a poor one still gets the name
+  }
+  CHECK(words < 480);                                    // one Bluetooth value holds 512
+  uint8_t small[20];
+  EQ(sb_pack(small, sizeof small), 0);
+  printf("packed picture up to %zu bytes, status up to %zu\n", most, words);
+}
+
+static void remote() {
+  start("Table tennis");
+  EQ(sb_in_play(), 0);
+  cmd({'T', 0}); EQ(sb_in_play(), 1); cmd({'T', 0}); cmd({'T', 2}); EQ(G(SB_G_PTS_L), 2); EQ(G(SB_G_PTS_R), 1);
+  cmd({'H', 2}); EQ(G(SB_G_PTS_R), 0); EQ(G(SB_G_PTS_L), 2);        // a hold takes the last one back
+  cmd({'O', 1, 1}); CHECK(has(status(), "{\"n\":\"POINTS\",\"i\":1,\"on\":0,\"v\":[11,21]}"));
+  EQ(G(SB_G_PTS_L), 2);                                   // an option does not end the game
+  cmd({'O', 1, 9}); cmd({'O', 7, 0}); EQ(sb_opt(1), 1);   // there is no such choice
+  cmd({'W'}); EQ(G(SB_G_SWAP), 1); cmd({'T', 0}); EQ(G(SB_G_PTS_R), 1);
+  cmd({'C', 2}); EQ(sb_colors(), 2); cmd({'C', 4}); EQ(sb_colors(), 2);
+  cmd({'L', 0}); EQ(sb_brightness(), 0); cmd({'L', 200}); EQ(sb_brightness(), 0);
+  cmd({'G'}); EQ(G(SB_G_PTS_L), 0);
+  cmd({'S', (uint8_t)find("Basketball")}); EQ(sb_sport(), find("Basketball")); cmd({'S', 250}); EQ(sb_sport(), find("Basketball"));
+  cmd({'T'}); cmd({'T', 9}); cmd({'H', 9}); cmd({'S'}); cmd({'O'}); cmd({'O', 0}); cmd({'C'}); cmd({'L'});      // cut short: nothing happens
+  EQ(sb_sport(), find("Basketball")); EQ(G(SB_G_PTS_L), 0);
+  EQ(sb_link_run((const uint8_t *)"Z", 1, T), 0); EQ(sb_link_run((const uint8_t *)"", 0, T), 0);
+
+  // the buttons are named after what they do
+  run(2000);
+  CHECK(!strcmp(sb_button_label(SB_BAR), "Start")); cmd({'T', 1}); CHECK(!strcmp(sb_button_label(SB_BAR), "Stop"));
+  run(10 * 60000 + 100); CHECK(!strcmp(sb_button_label(SB_BAR), "Next quarter")); cmd({'T', 1}); EQ(G(SB_G_PERIOD), 1);
+  EQ(sb_can_next_period(), 1); cmd({'N'}); cmd({'N'}); EQ(G(SB_G_PERIOD), 3); cmd({'N'}); EQ(G(SB_G_OVER), 1);
+  EQ(sb_can_next_period(), 0); CHECK(!strcmp(sb_button_label(SB_BAR), "New game")); CHECK(!strcmp(sb_button_label(SB_LEFT), ""));
+  cmd({'T', 1}); EQ(G(SB_G_OVER), 0); cmd({'H', 1}); EQ(G(SB_G_MENU), 1); CHECK(!strcmp(sb_button_label(SB_BAR), "Choose"));
+
+  // the two things that cover the game
+  start("Tennis"); tap(SB_LEFT); std::vector<uint8_t> game = pack();
+  sb_note(SB_NOTE_CODE, 42); sb_tick(T); std::vector<uint8_t> code = pack(); CHECK(samePicture(code)); CHECK(code != game);
+  sb_note(SB_NOTE_UPDATE, 250); sb_tick(T); CHECK(samePicture(pack()));
+  sb_note(SB_NOTE_NONE, 0); sb_tick(T); CHECK(pack() == game);
+}
+
 // ---------------------------------------------------------------- pictures
 static void dump(const char *dir, const char *name) {
   std::string p = std::string(dir) + "/" + name + ".rgb";
@@ -195,12 +273,31 @@ static void pictures(const char *d) {
   start("Table tennis"); hold(SB_BAR); tap(SB_RIGHT); tap(SB_BAR); taps(SB_RIGHT, 7); settle(); dump(d, "menu-sport");
   start("Table tennis"); hold(SB_BAR); taps(SB_RIGHT, 2); settle(); dump(d, "menu-option");
   start("Badminton"); taps(SB_LEFT, 21); endBreak(); taps(SB_LEFT, 21); settle(); dump(d, "win");
+  sb_note(SB_NOTE_CODE, 280417); settle(); dump(d, "pairing"); sb_note(SB_NOTE_UPDATE, 64); settle(); dump(d, "update");
+}
+
+static void put(const std::string &p, const void *d, size_t n) {
+  FILE *f = fopen(p.c_str(), "wb"); if (!f) { printf("cannot write %s\n", p.c_str()); return; }
+  fwrite(d, 1, n, f); fclose(f);
+}
+static void samples(const std::string &d) {
+  start("Basketball"); tap(SB_BAR);
+  for (int i = 0; i < 6; i++) { tap(SB_LEFT); run(1600); tap(SB_RIGHT); tap(SB_RIGHT); run(1600); }
+  settle();
+  std::vector<uint8_t> p = pack();
+  put(d + "/picture.packed", p.data(), p.size()); put(d + "/picture.rgb", sb_frame(), SB_W * SB_H * 3);
+  std::string s = status(); put(d + "/status.json", s.data(), s.size());
+  start("Padel"); s = status(); put(d + "/status-padel.json", s.data(), s.size());
+  std::string all; char b[256];
+  for (int i = 0; i < sb_sport_count(); i++) { all.append(b, (size_t)sb_link_sport(i, b, sizeof b, 253)); all += "\n"; }
+  put(d + "/sports.jsonl", all.data(), all.size());
 }
 
 int main(int argc, char **argv) {
+  if (argc > 2 && !strcmp(argv[1], "--app")) { samples(argv[2]); return 0; }
   if (argc > 1) { pictures(argv[1]); return 0; }
   tableTennis(); undoAndSwap(); badminton(); volleyball(); pickleball(); tennis(); soccer(); basketball();
-  chess(); baseball(); menuAndSave(); everySportDraws();
+  chess(); baseball(); menuAndSave(); everySportDraws(); packing(); remote();
   printf("%d sports, %d checks, %d failed\n", sb_sport_count(), checks, fails);
   return fails ? 1 : 0;
 }

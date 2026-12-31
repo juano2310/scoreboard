@@ -41,6 +41,38 @@ int sb_save(uint8_t *buf, int cap);                   // bytes written, 0 if cap
 int sb_load(const uint8_t *buf, int len);             // 1 if the saved game was taken
 int sb_get(int what);
 
+// ---- for a remote control: the same actions as the buttons, with the length of the press left out
+void sb_tap(int id, uint32_t now_ms);
+void sb_hold(int id, uint32_t now_ms);
+const char *sb_button_label(int id);                  // what a short press does right now, "" for nothing
+int sb_next_period(void);                             // 1 if there was a period to end
+int sb_can_next_period(void);
+int sb_in_play(void);                                 // 1 if a new game would throw a score away
+
+// ---- settings, the ones the menu has
+int sb_opt_count(void);                               // of the sport that is played, 0 to 2
+const char *sb_opt_label(int k);
+int sb_opt_choices(int k);
+int sb_opt_value(int k, int i);                       // the number behind choice i
+int sb_opt_is_switch(int k);                          // 1: the numbers mean off and on
+int sb_opt(int k);                                    // which choice is set
+void sb_set_opt(int k, int i);
+void sb_set_brightness(int i);
+int sb_colors(void);                                  // 0 to 3
+void sb_set_colors(int i);
+uint32_t sb_color(int set, int team);                 // 0xRRGGBB
+void sb_swap_sides(void);
+
+// ---- something that covers the game for a moment
+enum { SB_NOTE_NONE = 0, SB_NOTE_CODE, SB_NOTE_UPDATE };
+void sb_note(int what, int value);                    // the six digits of a pairing code, or percent done
+
+// The picture made small: number of colours, their R G B, then runs of pixels row by row.
+// One byte a run: high half the colour, low half the length less 1. A low half of 15 means 16 and
+// more: the next byte is added to it. Returns the bytes written, 0 if cap is too small.
+#define SB_PACK_MAX (1 + 16 * 3 + SB_W * SB_H)
+int sb_pack(uint8_t *out, int cap);
+
 #ifdef __cplusplus
 }
 #endif

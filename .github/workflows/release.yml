@@ -41,6 +41,7 @@ env:
   LIB_HUB75: "mrcodetastic/ESP32-HUB75-MatrixPanel-DMA 188c77b00aeb6f70a3398eb20d8a1b3c006ff9bb"
   LIB_GFX: "adafruit/Adafruit-GFX-Library b64896f02d55c56e97f10842d90bf1584d2f235e"
   LIB_BUSIO: "adafruit/Adafruit_BusIO 3b8364267c3ee6e16bad91bc2101aefbd5b5915f"
+  LIB_NIMBLE: "h2zero/NimBLE-Arduino 68e9e08d94bedf3730345c802dc9db049a9905a8"   # 2.6.1
   FQBN: "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB"
 
 jobs:
@@ -104,7 +105,7 @@ jobs:
           arduino-cli core update-index
           arduino-cli core install "esp32:esp32@$ESP32_CORE"
           mkdir -p ~/Arduino/libraries
-          for lib in "$LIB_HUB75" "$LIB_GFX" "$LIB_BUSIO"; do
+          for lib in "$LIB_HUB75" "$LIB_GFX" "$LIB_BUSIO" "$LIB_NIMBLE"; do
             set -- $lib
             git clone --quiet "https://github.com/$1.git" ~/Arduino/libraries/"$(basename "$1")"
             git -C ~/Arduino/libraries/"$(basename "$1")" checkout --quiet "$2"
@@ -153,7 +154,9 @@ jobs:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
           cat > notes.md <<'NOTES'
-          **Install:** https://juano2310.github.io/scoreboard/#build in Chrome or Edge, with the driver board on USB. Or flash `scoreboard-full.bin` at address 0.
+          **Update:** in the app, https://juano2310.github.io/scoreboard/app/, over Bluetooth. This works from version 0.1.1 on.
+
+          **First install:** https://juano2310.github.io/scoreboard/#build in Chrome or Edge, with the driver board on USB. Or flash `scoreboard-full.bin` at address 0.
 
           **Also here:** the print files of the case and the Gerbers of the button board, as they were when this firmware was built.
           NOTES

@@ -3,9 +3,9 @@
     python3 tools/pack_firmware.py <version> <build folder> <output folder>
 
 Writes
-  scoreboard-app.bin    the firmware alone, for an update over the air later on
+  scoreboard-app.bin    the firmware alone, which the app installs over Bluetooth
   scoreboard-full.bin   everything, to flash over USB at address 0
-  manifest.json         what the web site's installer (ESP Web Tools) reads, with sizes and checksums
+  manifest.json         what the web site's installer (ESP Web Tools) and the app read, with sizes and checksums
   SHA256SUMS.txt
 and stops if the build is not the version it is asked to pack.
 """
@@ -15,6 +15,7 @@ import pathlib
 import sys
 
 APP_AT = 0x10000
+BOARD = "64x32"      # firmware/scoreboard/board_id.h
 
 
 def entry(path):
@@ -27,6 +28,8 @@ def pack(version, build, out):
     full = (build / "scoreboard.ino.merged.bin").read_bytes()
     if f"SCOREBOARD-FW={version};".encode() not in app:
         sys.exit(f"this build does not say it is version {version}")
+    if f"SCOREBOARD-BOARD={BOARD};".encode() not in app:
+        sys.exit(f"this build is not for the {BOARD} board")
     if full[APP_AT:APP_AT + len(app)] != app:
         sys.exit("the full image does not hold this firmware")
     out.mkdir(parents=True, exist_ok=True)
@@ -35,6 +38,7 @@ def pack(version, build, out):
     manifest = {
         "name": "Scoreboard",
         "version": version,
+        "board": BOARD,
         "new_install_prompt_erase": True,
         "builds": [{"chipFamily": "ESP32-S3", "parts": [{"path": "scoreboard-full.bin", "offset": 0}]}],
         "files": {"app": entry(out / "scoreboard-app.bin"), "full": entry(out / "scoreboard-full.bin")},
