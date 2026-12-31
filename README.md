@@ -107,18 +107,25 @@ the buttons stay on top. Each way has its own pair of keyholes, 100 mm apart.
 The socket slides in a tunnel and an M3 x 6 screw clamps it. One up to about 13 mm long goes all
 the way back, flush with the floor of the groove. A longer one sits further out.
 
-| File in `hardware/case/out` | How to print |
-|---|---|
-| `body.stl` | Front face on the bed, no supports. 264.8 x 147.8 x 43 mm |
-| `back_cover.stl` | Outside face on the bed, no supports. With a pocket for the optional ESP32-C6 |
-| `round_button_x2.stl` | Print 2, top face on the bed |
-| `bar_button.stl` | Top face on the bed |
-| `fit_test_*.stl` | Small pieces to try the switch, the tripod insert, the USB socket, the ESP32-C6, a wall screw, and the side ribs with two feet first |
-| `scoreboard_assembly.step` | The whole thing, for CAD |
+`hardware/case/out/3mf` has a Bambu Studio project for each plate, for the Bambu Lab H2D. Open one, pick your
+filament, slice and print. The parts lie as they should be printed, without supports.
+
+| File in `hardware/case/out/3mf` | What | Estimate |
+|---|---|---|
+| `scoreboard-test-back-plate.3mf` | Small pieces to try the USB socket, the ESP32-C6 and a wall screw first | 33 min, 13 g |
+| `scoreboard-test-body.3mf` | Small pieces to try the switch, the tripod insert, and the side ribs with two feet first | 1 h 10 min, 38 g |
+| `scoreboard-body.3mf` | Body, front face down, 264.8 x 147.8 x 43 mm | 3 h 45 min, 181 g |
+| `scoreboard-back-plate.3mf` | Back plate, outside face down. With a pocket for the optional ESP32-C6 | 4 h 5 min, 181 g |
+| `scoreboard-round-buttons.3mf` | Both round buttons, top face down | 22 min, 6 g |
+| `scoreboard-bar.3mf` | Bar, top face down | 23 min, 9 g |
+
+They use Bambu's stock H2D presets with four wall loops, which makes the screw posts solid. For another
+printer, the same parts are in `hardware/case/out` as STL files, and `scoreboard_assembly.step` is the whole
+thing for CAD.
 
 The side ribs run parallel to the layers, so their grooves have 45 degree sides and print without
 sagging. The four holes for the feet are 5.0 mm through a 3 mm base, as on Tap Deck,
-where they hold well. `fit_test_ribs_and_feet.stl` has holes from 4.4 to 5.0 mm: if 5.0 is loose on your
+where they hold well. The ribs and feet test piece has holes from 4.4 to 5.0 mm: if 5.0 is loose on your
 printer, put the size that holds best in `FOOT_HOLE`.
 
 Every number is at the top of `scoreboard_case.py`. `python3 scoreboard_case.py` rebuilds the files
@@ -216,7 +223,7 @@ board: it is open at the top.
 4. Plug in the wires and tie them to the bar above the plugs, so a pull does not reach the plugs. With
    200 mm wires the plate can be opened and laid down. Lead them to J2 over the rib next to it.
 
-`fit_test_esp32_c6_pocket.stl` tries your board before the whole plate is printed.
+`scoreboard-test-back-plate.3mf` tries your board before the whole plate is printed.
 
 The first one is the left button, the second the right one, the third the bar. The app changes that, shows
 the batteries and removes buttons.
