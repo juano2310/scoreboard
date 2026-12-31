@@ -9,7 +9,9 @@ namespace {
 const uint32_t HOLD_MS = 650;        // a press this long is a hold
 const uint32_t CHOOSE_MS = 1500;     // the value chooser commits after this long without a press
 const uint32_t SET_BREAK_MS = 5000;  // a finished set stays on screen this long
-const uint32_t CARD_MS = 1500;       // the sport's name after choosing it
+const uint32_t CARD_MS = 1500;       // the sport's name after choosing it, and "game saved"
+const int TOSS_TURNS = 14;           // half turns of the coin, each a little slower than the one before
+const uint32_t TOSS_SHOW_MS = 5000;  // who won the toss
 const int UNDO_N = 16;
 
 // Everything that makes up the game in progress. Saved as it is, so keep it plain.
@@ -45,8 +47,10 @@ const uint8_t SETS[][2] = {
 const int SET_COUNT = (int)(sizeof(SETS) / sizeof(SETS[0]));
 
 Game g;
-Game undoBuf[UNDO_N];
+Game undoBuf[UNDO_N];                // pad = 1: a game that LOAD replaced, taken back with its sport and options
 int undoN;
+Game kept;                           // put aside with SAVE in the menu
+uint8_t hasKept; uint32_t keptChanges;
 
 uint32_t nowMs, lastMs, changes;
 struct Btn { uint8_t down, fired; uint32_t t0; } btn[3];
@@ -54,18 +58,24 @@ uint8_t fb[SB_W * SB_H * 3];
 int8_t pend[2];
 uint32_t pendT[2];
 uint32_t breakUntil, cardUntil;
+const char *card1, *card2;
+uint8_t tossing, tossTeam, tossServes; int tossTurn; uint32_t tossAt;   // the coin
+uint32_t luck;                       // stirred by the moment of every press
 uint8_t sndQ[8]; int sndN;
 int noteKind, noteValue;                // see sb_note
 uint8_t wireless, wantsButton;          // see sb_set_wireless
 
-enum { M_NEXT, M_NEW, M_SPORT, M_OPT0, M_OPT1, M_SWAP, M_COLORS, M_BRIGHT, M_ADD, M_EXIT };
-uint8_t menu;                        // 0 game, 1 menu, 2 choosing a sport
-uint8_t mItems[11]; int mCount, mItem, mSport;
+enum { M_NEXT, M_GAME, M_SPORT, M_OPT0, M_OPT1, M_SWAP, M_COLORS, M_BRIGHT, M_ADD, M_EXIT };
+enum { A_NEW, A_SAVE, A_LOAD, A_TOSS, A_COUNT };   // what GAME in the menu can do
+uint8_t menu;                        // 0 game, 1 menu, 2 choosing a sport, 3 choosing one of the A_
+uint8_t mItems[11]; int mCount, mItem, mSport, mGame;
 
 // ------------------------------------------------------------------ small helpers
 const Sport &sp() { return SPORTS[g.sport]; }
 void snd(int s) { if (sndN < 8) sndQ[sndN++] = (uint8_t)s; }
 void touch() { changes++; }
+void stir(uint32_t now) { luck = (luck ^ now) * 2654435761u; luck ^= luck >> 15; }
+void showCard(const char *a, const char *b) { card1 = a; card2 = b; cardUntil = nowMs + CARD_MS; }
 int nValues() { int n = 0; while (n < 4 && sp().values[n]) n++; return n; }
 
 void copyGame(Game &d, const Game &s) {
@@ -98,13 +108,18 @@ void resetGame() {
   g.turn = -1; g.moves = 0; g.inning = 1; g.half = 0; g.outs = 0;
   g.clock = S.kind == K_TIMER ? (uint32_t)g.p[P_MINUTES] * 60000u : 0;
   g.chess[0] = g.chess[1] = (uint32_t)g.p[P_MINUTES] * 60000u;
-  pend[0] = pend[1] = -1; breakUntil = 0;
+  pend[0] = pend[1] = -1; breakUntil = 0; tossing = 0;
 }
 
 void undo() {
   if (!undoN) { snd(SB_SND_TICK); return; }
   Game c; copyGame(c, g);
   copyGame(g, undoBuf[--undoN]);
+  if (g.pad) {                                         // LOAD had replaced this game
+    g.pad = 0; g.bright = c.bright; g.running = 0;     // a clock never restarts on its own
+    pend[0] = pend[1] = -1; breakUntil = 0;
+    snd(SB_SND_UNDO); touch(); return;
+  }
   // settings are not part of the game: keep them as they are now
   g.opt[0] = c.opt[0]; g.opt[1] = c.opt[1]; g.swap = c.swap; g.colors = c.colors; g.bright = c.bright;
   for (int i = 0; i < NP; i++) g.p[i] = c.p[i];
@@ -278,7 +293,7 @@ void buildMenu() {
   const Sport &S = sp();
   mCount = 0;
   if (S.kind == K_TIMED && !g.over) mItems[mCount++] = M_NEXT;
-  mItems[mCount++] = M_NEW; mItems[mCount++] = M_SPORT;
+  mItems[mCount++] = M_GAME; mItems[mCount++] = M_SPORT;
   if (S.opt[0].label) mItems[mCount++] = M_OPT0;
   if (S.opt[1].label) mItems[mCount++] = M_OPT1;
   if (S.kind != K_TIMER) mItems[mCount++] = M_SWAP;
@@ -305,7 +320,39 @@ void selectSport(int i) {
   if (i < 0 || i >= SPORT_COUNT) return;
   g.sport = (uint8_t)i; g.opt[0] = g.opt[1] = 0;
   applyOptions(); resetGame(); undoN = 0;
-  cardUntil = nowMs + CARD_MS; touch();
+  showCard(sp().l1, sp().l2); touch();
+}
+
+void saveGame() {
+  for (int s = 0; s < 2; s++) if (pend[s] >= 0) commitPending(s);
+  copyGame(kept, g); kept.running = 0; hasKept = 1; keptChanges++;
+  showCard("GAME", "SAVED"); snd(SB_SND_SET); touch();
+}
+
+void loadGame() {
+  uint8_t bright = g.bright;
+  pushUndo(); undoBuf[undoN - 1].pad = 1;
+  copyGame(g, kept); g.bright = bright;                // the room is as light as it was
+  pend[0] = pend[1] = -1; breakUntil = 0;
+  showCard("GAME", "LOADED"); snd(SB_SND_SET); touch();
+}
+
+// Before the first point the winner also gets the serve, in the sports that have one.
+void tossCoin() {
+  tossTeam = (luck >> 16) & 1;
+  tossServes = sp().serve != SV_NONE && !g.over && !sb_in_play();
+  if (tossServes) { pushUndo(); g.server = g.first = tossTeam; g.serverNum = sp().servers == 2 ? 2 : 1; touch(); }
+  tossing = 1; tossTurn = 0; tossAt = nowMs;
+}
+// Where the coin is: the half turn, up to TOSS_TURNS when it has landed, and how far into it.
+int tossStep(uint32_t &into, uint32_t &lasts) {
+  into = nowMs - tossAt;
+  for (int k = 0; k < TOSS_TURNS; k++) {
+    lasts = 90 + 14 * (uint32_t)k;
+    if (into < lasts) return k;
+    into -= lasts;
+  }
+  return TOSS_TURNS;
 }
 
 void menuTap(int id) {
@@ -315,12 +362,24 @@ void menuTap(int id) {
     else { selectSport(mSport); menu = 0; snd(SB_SND_SET); return; }
     snd(SB_SND_TICK); return;
   }
+  if (menu == 3) {                                     // what to do with the game
+    if (id != SB_BAR) {
+      do mGame = (mGame + (id == SB_LEFT ? A_COUNT - 1 : 1)) % A_COUNT; while (mGame == A_LOAD && !hasKept);
+      snd(SB_SND_TICK); return;
+    }
+    menu = 0;
+    if (mGame == A_NEW) newGame();
+    else if (mGame == A_SAVE) saveGame();
+    else if (mGame == A_LOAD) loadGame();
+    else tossCoin();
+    return;
+  }
   if (id == SB_LEFT) { mItem = (mItem + mCount - 1) % mCount; snd(SB_SND_TICK); return; }
   if (id == SB_RIGHT) { mItem = (mItem + 1) % mCount; snd(SB_SND_TICK); return; }
   const Sport &S = sp();
   switch (mItems[mItem]) {
     case M_NEXT: nextPeriod(); menu = 0; break;
-    case M_NEW: newGame(); menu = 0; break;
+    case M_GAME: menu = 3; mGame = A_NEW; snd(SB_SND_TICK); break;
     case M_SPORT: menu = 2; mSport = g.sport; snd(SB_SND_TICK); break;
     case M_OPT0: case M_OPT1: {
       int k = mItems[mItem] == M_OPT0 ? 0 : 1;
@@ -342,6 +401,7 @@ int teamOf(int id) { int s = id == SB_LEFT ? 0 : 1; return g.swap ? s ^ 1 : s; }
 void onTap(int id) {
   if (menu) { menuTap(id); return; }
   if (cardUntil) { cardUntil = 0; return; }
+  if (tossing) { tossing = 0; return; }
   const Sport &S = sp();
   if (g.over) { if (id == SB_BAR) newGame(); return; }
   if (g.setBreak) { nextSet(); snd(SB_SND_TICK); return; }
@@ -371,10 +431,10 @@ void onTap(int id) {
 void onHold(int id) {
   if (id == SB_BAR) {
     if (menu) { menu = 0; snd(SB_SND_TICK); return; }
-    cardUntil = 0; buildMenu(); mItem = 0; menu = 1; snd(SB_SND_TICK); return;
+    cardUntil = 0; tossing = 0; buildMenu(); mItem = 0; menu = 1; snd(SB_SND_TICK); return;
   }
   if (menu) return;
-  undo();
+  tossing = 0; undo();
 }
 
 // ------------------------------------------------------------------ time
@@ -384,6 +444,11 @@ void advance(uint32_t dt) {
     if (pend[s] >= 0 && nowMs - pendT[s] >= CHOOSE_MS) commitPending(s);
   if (g.setBreak && nowMs >= breakUntil) nextSet();
   if (cardUntil && nowMs >= cardUntil) cardUntil = 0;
+  if (tossing) {
+    uint32_t into, lasts; int k = tossStep(into, lasts);
+    if (k != tossTurn) { tossTurn = k; snd(k == TOSS_TURNS ? SB_SND_SET : SB_SND_TICK); }
+    if (k == TOSS_TURNS && into >= TOSS_SHOW_MS) tossing = 0;
+  }
   if (g.over) return;
   if (S.kind == K_TIMED && g.running) {
     uint32_t len = periodMs();
@@ -606,47 +671,133 @@ void drawTimer() {
   seg(x + 42, y, BIG_W, BIG_H, BIG_T, SEG[s % 10], c);
 }
 
-void card(const char *top, const char *l1, const char *l2, const uint8_t *c1, const uint8_t *c2) {
-  if (top) text(1, 0, top, SKY, false);
-  if (l2 && l2[0]) { textC(32, 10, l1, c1, false); textC(32, 20, l2, c2, false); }
-  else textC(32, 14, l1, c1, false);
+// up to two lines in the middle of the picture, dy lower
+void lines(const char *l1, const char *l2, const uint8_t *c, int dy) {
+  if (l2 && l2[0]) { textC(32, 10 + dy, l1, c, false); textC(32, 20 + dy, l2, c, false); }
+  else textC(32, 14 + dy + (dy ? 1 : 0), l1, c, false);
 }
 
-void arrows() { text(0, 13, "<", DIM, false); text(60, 13, ">", DIM, false); }
+// ---- the menu: MENU and the name of the item in the top corners, all the rest is for its choices
+void head(const char *left, const char *right) {       // the right one has room for 8 letters beside MENU
+  text(1, 0, left, SKY, false);
+  text(64 - len(right) * 5, 0, right, BONE, false);
+}
+
+// A number in the digits of the chess clock, with a narrow 1. Returns its width; without a colour it only measures.
+int digits(int x, int y, const char *s, const uint8_t *c) {
+  int w = 0;
+  for (int i = 0; s[i]; i++) {
+    bool one = s[i] == '1';
+    if (i) w += one || s[i - 1] == '1' ? 2 : 1;
+    if (c) seg(x + w - (one ? MED_W - MED_T : 0), y, MED_W, MED_H, MED_T, SEG[s[i] - '0'], c);
+    w += one ? MED_T : MED_W;
+  }
+  return w;
+}
+
+// All the choices of an option, the set one bright and underlined: in large digits if they fit, else in
+// one or two rows of the large font.
+void drawChoices(const Opt &o, int on) {
+  const int ROOM = 55, APART = 4;                      // between the arrows, and between two choices
+  char s[6][4]; int n = o.n, large = (n - 1) * APART, plain = large;
+  bool words = o.param == P_GOLDEN;
+  for (int i = 0; i < n; i++) {
+    if (words) { const char *t = o.v[i] ? "ON" : "OFF"; int k = 0; while (t[k]) { s[i][k] = t[k]; k++; } s[i][k] = 0; }
+    else { num(s[i], o.v[i], 1); large += digits(0, 0, s[i], 0); }
+    plain += len(s[i]) * 5 - 1;
+  }
+  bool big = !words && large <= ROOM;
+  int rows = big || plain <= ROOM ? 1 : 2, per = (n + rows - 1) / rows, h = big ? MED_H : 6;
+  for (int r = 0; r < rows; r++) {
+    int first = r * per, last = first + per < n ? first + per : n, gaps = last - first - 1, w = 0;
+    for (int i = first; i < last; i++) w += big ? digits(0, 0, s[i], 0) : len(s[i]) * 5 - 1;
+    int gap = (ROOM - w) / (gaps + 1);
+    if (gap < APART) gap = APART;
+    if (gap > 9) gap = 9;
+    int x = 32 - (w + gap * gaps) / 2, y = rows == 2 ? 10 + r * 11 : big ? 13 : 16;
+    for (int i = first; i < last; i++) {
+      const uint8_t *c = i == on ? ACCENT : DIM;
+      int wide = len(s[i]) * 5 - 1;
+      if (big) wide = digits(x, y, s[i], c); else text(x, y, s[i], c, false);
+      if (i == on) rect(x, y + h + (rows == 2 ? 1 : 2), wide, rows == 2 ? 1 : 2, ACCENT);
+      x += wide + gap;
+    }
+  }
+}
+
+void gameChoice(int x, int y, const char *s, int which) {
+  bool on = menu == 3 && mGame == which;
+  text(x, y, s, on ? ACCENT : menu == 3 ? DIM : BONE, false);
+  if (on) for (int i = 0; i < 3; i++) rect(x - 5 + i, y + i, 1, 5 - 2 * i, ACCENT);   // a pointer
+}
 
 void drawMenu() {
-  char top[16];
+  text(0, 17, "<", DIM, false); text(60, 17, ">", DIM, false);
   if (menu == 2) {
-    char a[4], b[4]; num(a, mSport + 1, 2); num(b, SPORT_COUNT, 2);
-    int i = 0; const char *t = "SPORT ";
-    while (t[i]) { top[i] = t[i]; i++; }
-    top[i++] = a[0]; top[i++] = a[1]; top[i++] = '/'; top[i++] = b[0]; top[i++] = b[1]; top[i] = 0;
-    card(top, SPORTS[mSport].l1, SPORTS[mSport].l2, BONE, BONE);
-  } else {
-    const Sport &S = sp();
-    const char *l1 = "", *l2 = ""; char v[8]; v[0] = 0;
-    switch (mItems[mItem]) {
-      case M_NEXT: l1 = "NEXT"; l2 = S.plabel == 'H' ? "HALF" : S.plabel == 'Q' ? "QUARTER" : "PERIOD"; break;
-      case M_NEW: l1 = "NEW GAME"; break;
-      case M_SPORT:                                    // the name can need both lines, so SPORT goes in the corner
-        card("MENU", S.l1, S.l2, ACCENT, ACCENT); text(39, 0, "SPORT", BONE, false); arrows(); return;
-      case M_OPT0: case M_OPT1: {
-        const Opt &o = S.opt[mItems[mItem] == M_OPT0 ? 0 : 1];
-        l1 = o.label;
-        if (o.param == P_GOLDEN) { const char *t = g.p[P_GOLDEN] ? "ON" : "OFF"; int i = 0; while (t[i]) { v[i] = t[i]; i++; } v[i] = 0; }
-        else num(v, g.p[o.param], 1);
-        l2 = v; break;
-      }
-      case M_SWAP: l1 = "SWAP"; l2 = "SIDES"; break;
-      case M_COLORS: l1 = "COLORS"; num(v, g.colors + 1, 1); l2 = v; break;
-      case M_BRIGHT: l1 = "BRIGHT"; v[0] = (char)('1' + g.bright); v[1] = 0; l2 = v; break;
-      case M_ADD: l1 = "ADD"; l2 = "BUTTON"; break;
-      default: l1 = "BACK"; break;
-    }
-    card("MENU", l1, l2, BONE, ACCENT);
-    if (mItems[mItem] == M_COLORS) { rect(9, 20, 14, 7, teamColor(0)); rect(41, 20, 14, 7, teamColor(1)); }
+    char n[8]; num(n, mSport + 1, 2); n[2] = '/'; num(n + 3, SPORT_COUNT, 2);
+    head("SPORT", n); lines(SPORTS[mSport].l1, SPORTS[mSport].l2, BONE, 2);
+    return;
   }
-  arrows();
+  const Sport &S = sp();
+  switch (mItems[mItem]) {
+    case M_NEXT:
+      head("MENU", S.plabel == 'H' ? "HALF" : S.plabel == 'Q' ? "QUARTER" : "PERIOD");
+      lines(g.period + 1 < g.p[P_PERIODS] ? "NEXT" : "END GAME", 0, ACCENT, 2); break;
+    case M_GAME:                                       // the choices light up once the bar opens them
+      head("MENU", "GAME");
+      gameChoice(10, 9, "START NEW", A_NEW);
+      gameChoice(hasKept ? 10 : 22, 17, "SAVE", A_SAVE);
+      if (hasKept) gameChoice(36, 17, "LOAD", A_LOAD);
+      gameChoice(10, 25, "COIN TOSS", A_TOSS); break;
+    case M_SPORT: head("MENU", "SPORT"); lines(S.l1, S.l2, ACCENT, 2); break;
+    case M_OPT0: case M_OPT1: {
+      int k = mItems[mItem] == M_OPT0 ? 0 : 1;
+      head("MENU", S.opt[k].label); drawChoices(S.opt[k], g.opt[k]); break;
+    }
+    case M_SWAP:
+      head("MENU", "SIDES"); lines("SWAP", 0, BONE, 2);
+      rect(7, 13, 12, 14, teamColor(teamAt(0))); rect(45, 13, 12, 14, teamColor(teamAt(1))); break;
+    case M_COLORS: {
+      char n[8]; num(n, g.colors + 1, 1); int i = len(n); n[i] = '/'; num(n + i + 1, SET_COUNT, 1);
+      head("MENU", "COLORS"); textC(32, 25, n, BONE, false);
+      rect(8, 10, 22, 12, teamColor(0)); rect(34, 10, 22, 12, teamColor(1)); break;
+    }
+    case M_BRIGHT:
+      head("MENU", "BRIGHT");
+      for (int i = 0; i < 4; i++) {
+        int h = i <= g.bright ? 5 * (i + 1) : 1;
+        rect(13 + i * 10, 30 - h, 8, h, i <= g.bright ? ACCENT : DIM);
+      }
+      break;
+    case M_ADD: head("MENU", "BUTTON"); lines("ADD", 0, ACCENT, 2); break;
+    default: head("MENU", "EXIT"); lines("BACK TO", "THE GAME", ACCENT, 2); break;
+  }
+}
+
+// The coin has a face for each team. It lands on the winner's, on the winner's side of the picture.
+void drawToss() {
+  static const uint8_t EDGE[11] = {10, 10, 10, 10, 9, 9, 8, 7, 6, 5, 3}, RIM[9] = {8, 8, 7, 7, 7, 6, 5, 4, 2};   // half the width, by row
+  static const uint8_t BLACK[3] = {0, 0, 0};
+  uint32_t into, lasts = 1;
+  int k = tossStep(into, lasts), team = tossTeam, wide = 10, cx = 32, side = teamAt(0) == tossTeam ? 0 : 1;
+  if (k < TOSS_TURNS) {
+    bool past = 2 * into > lasts;                      // edge on in the middle of the half turn
+    wide = (int)((past ? 2 * into - lasts : lasts - 2 * into) * 10 / lasts);
+    if ((TOSS_TURNS - k - (past ? 1 : 0)) & 1) team ^= 1;
+  } else {
+    int tx = side ? 19 : 44; cx = sideCx(side);
+    textC(tx, 13, side ? "RIGHT" : "LEFT", teamColor(tossTeam), false);
+    textC(tx, 22, tossServes ? "SERVES" : "WINS", BONE, false);
+  }
+  textC(32, 0, "COIN TOSS", SKY, false);
+  for (int y = -10; y <= 10; y++) {
+    int row = y < 0 ? -y : y, w = EDGE[row] * wide / 10;
+    rect(cx - w, 19 + y, 2 * w + 1, 1, teamColor(team));
+    if (row > 8 || wide < 5) continue;                 // too narrow to see the rim
+    int out = RIM[row] * wide / 10, in = row == 8 ? 0 : RIM[row + 1] * wide / 10 + 1;
+    if (in > out) in = out;
+    rect(cx - out, 19 + y, out - in + 1, 1, BLACK); rect(cx + in, 19 + y, out - in + 1, 1, BLACK);
+  }
 }
 
 // Both cover the whole picture, so they read well from across a room.
@@ -683,7 +834,8 @@ void render() {
   for (unsigned i = 0; i < sizeof(fb); i++) fb[i] = 0;
   if (noteKind) { drawNote(); return; }
   if (menu) { drawMenu(); return; }
-  if (cardUntil) { card(0, sp().l1, sp().l2, BONE, BONE); return; }
+  if (cardUntil) { lines(card1, card2, BONE, 0); return; }
+  if (tossing) { drawToss(); return; }
   switch (sp().kind) {
     case K_RALLY: drawRally(); break;
     case K_TENNIS: drawTennis(); break;
@@ -704,13 +856,14 @@ void sb_init(void) {
   for (unsigned i = 0; i < sizeof(Game); i++) b[i] = 0;
   g.ver = GAME_VER; g.bright = 2;
   undoN = 0; sndN = 0; menu = 0; noteKind = 0; wantsButton = 0; nowMs = lastMs = 0; changes = 0; cardUntil = 0;
+  hasKept = 0; keptChanges = 0;
   for (int i = 0; i < 3; i++) { btn[i].down = 0; btn[i].fired = 0; btn[i].t0 = 0; }
   applyOptions(); resetGame(); render();
 }
 
 void sb_button(int id, int down, uint32_t now) {
   if (id < 0 || id > 2) return;
-  nowMs = now;
+  nowMs = now; stir(now);
   Btn &b = btn[id];
   if (down && !b.down) { b.down = 1; b.fired = 0; b.t0 = now; }
   else if (!down && b.down) { b.down = 0; if (!b.fired) onTap(id); }
@@ -744,24 +897,37 @@ void sb_new_game(void) { newGame(); }
 int sb_brightness(void) { return g.bright; }
 uint32_t sb_changes(void) { return changes; }
 
-int sb_save(uint8_t *buf, int cap) {
+static int give(const Game &s, uint8_t *buf, int cap) {
   if (cap < (int)sizeof(Game)) return 0;
-  const uint8_t *a = (const uint8_t *)&g;
+  const uint8_t *a = (const uint8_t *)&s;
   for (unsigned i = 0; i < sizeof(Game); i++) buf[i] = a[i];
   return (int)sizeof(Game);
 }
+static int take(Game &d, const uint8_t *buf, int n) {
+  if (n != (int)sizeof(Game) || buf[0] != GAME_VER || buf[1] >= SPORT_COUNT) return 0;
+  uint8_t *a = (uint8_t *)&d;
+  for (unsigned i = 0; i < sizeof(Game); i++) a[i] = buf[i];
+  d.running = 0;                                       // a clock never restarts on its own
+  if (d.colors >= SET_COUNT) d.colors = 0;             // saved by a firmware that had more
+  d.bright &= 3; d.pad = 0;
+  return 1;
+}
+
+int sb_save(uint8_t *buf, int cap) { return give(g, buf, cap); }
 
 int sb_load(const uint8_t *buf, int n) {
-  if (n != (int)sizeof(Game) || buf[0] != GAME_VER || buf[1] >= SPORT_COUNT) return 0;
-  uint8_t *a = (uint8_t *)&g;
-  for (unsigned i = 0; i < sizeof(Game); i++) a[i] = buf[i];
-  g.running = 0;                                       // a clock never restarts on its own
-  if (g.colors >= SET_COUNT) g.colors = 0;             // saved by a firmware that had more
-  g.bright &= 3;
-  undoN = 0; pend[0] = pend[1] = -1; menu = 0; cardUntil = 0;
+  if (!take(g, buf, n)) return 0;
+  undoN = 0; pend[0] = pend[1] = -1; menu = 0; cardUntil = 0; tossing = 0;
   breakUntil = 0;                                      // a set break ends at the next tick
   return 1;
 }
+
+int sb_kept(uint8_t *buf, int cap) { return hasKept ? give(kept, buf, cap) : 0; }
+int sb_set_kept(const uint8_t *buf, int n) {
+  if (!take(kept, buf, n)) return 0;
+  hasKept = 1; return 1;
+}
+uint32_t sb_kept_changes(void) { return keptChanges; }
 
 int sb_get(int what) {
   switch (what) {
@@ -792,13 +958,14 @@ int sb_get(int what) {
   return 0;
 }
 
-void sb_tap(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; onTap(id); } }
-void sb_hold(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; onHold(id); } }
+void sb_tap(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; stir(now); onTap(id); } }
+void sb_hold(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; stir(now); onHold(id); } }
 
 const char *sb_button_label(int id) {
   bool bar = id == SB_BAR;
   if (id < 0 || id > 2) return "";
   if (menu) return bar ? "Choose" : id == SB_LEFT ? "Previous" : "Next";
+  if (tossing) return "Go on";
   if (g.over) return bar ? "New game" : "";
   if (g.setBreak) return "Next set";
   const Sport &S = sp();

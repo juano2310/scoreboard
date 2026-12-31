@@ -48,8 +48,7 @@ static void undoAndSwap() {
   hold(SB_LEFT); EQ(G(SB_G_PTS_R), 1); hold(SB_LEFT); EQ(G(SB_G_PTS_R), 0); EQ(G(SB_G_PTS_L), 1);
   hold(SB_LEFT); hold(SB_LEFT); EQ(G(SB_G_PTS_L), 0);
   // swap sides in the menu: the left button now scores for the team that moved to the left
-  hold(SB_BAR); EQ(G(SB_G_MENU), 1);
-  for (int i = 0; i < 12 && !G(SB_G_SWAP); i++) { tap(SB_RIGHT); tap(SB_BAR); if (!G(SB_G_MENU)) { hold(SB_BAR); for (int k = 0; k <= i; k++) tap(SB_RIGHT); } }
+  hold(SB_BAR); EQ(G(SB_G_MENU), 1); taps(SB_RIGHT, 4); tap(SB_BAR);   // game, sport, best of, points, sides
   EQ(G(SB_G_SWAP), 1);
   if (G(SB_G_MENU)) hold(SB_BAR);
   EQ(G(SB_G_MENU), 0);
@@ -149,13 +148,83 @@ static void menuAndSave() {
   start("Table tennis");
   taps(SB_LEFT, 3);
   hold(SB_BAR); EQ(G(SB_G_MENU), 1);
-  tap(SB_RIGHT); tap(SB_BAR); EQ(G(SB_G_MENU), 2);      // NEW GAME, then SPORT
+  tap(SB_RIGHT); tap(SB_BAR); EQ(G(SB_G_MENU), 2);      // GAME, then SPORT
   tap(SB_RIGHT); tap(SB_BAR); EQ(G(SB_G_MENU), 0); EQ(sb_sport(), 1); EQ(G(SB_G_PTS_L), 0);
   run(2000); taps(SB_RIGHT, 7);
   uint8_t buf[256]; int n = sb_save(buf, sizeof buf); CHECK(n > 0);
   sb_init(); EQ(sb_sport(), 0);
   EQ(sb_load(buf, n), 1); EQ(sb_sport(), 1); EQ(G(SB_G_PTS_R), 7);
   buf[0] ^= 0x55; EQ(sb_load(buf, n), 0);
+}
+
+// GAME in the menu: start new, save, load, coin toss
+static void inGame(int right) {                           // take the choice that many steps to the right
+  hold(SB_BAR); if (sb_can_next_period()) tap(SB_RIGHT);
+  tap(SB_BAR); EQ(G(SB_G_MENU), 3); taps(SB_RIGHT, right); tap(SB_BAR);
+}
+
+static void gameChoices() {
+  start("Table tennis"); taps(SB_LEFT, 3);
+  hold(SB_BAR); tap(SB_BAR); EQ(G(SB_G_MENU), 3); EQ(G(SB_G_PTS_L), 3);   // one press only opens the choices
+  hold(SB_BAR); EQ(G(SB_G_MENU), 0); EQ(G(SB_G_PTS_L), 3);
+  inGame(0); EQ(G(SB_G_MENU), 0); EQ(G(SB_G_PTS_L), 0); hold(SB_LEFT); EQ(G(SB_G_PTS_L), 3);   // and it can be taken back
+
+  // nothing is put aside yet: no LOAD, so the third choice is the coin
+  uint8_t buf[256]; EQ(sb_kept(buf, sizeof buf), 0); EQ((int)sb_kept_changes(), 0);
+  hold(SB_BAR); tap(SB_BAR); taps(SB_RIGHT, 3); tap(SB_BAR); EQ(G(SB_G_PTS_L), 0); hold(SB_LEFT); EQ(G(SB_G_PTS_L), 3);   // round to START NEW
+
+  // save, play something else, load: the sport, its options and the score are back
+  taps(SB_RIGHT, 5); sb_set_opt(1, 1); inGame(1); run(2000);
+  EQ(G(SB_G_PTS_L), 3); EQ(G(SB_G_PTS_R), 5); EQ((int)sb_kept_changes(), 1);        // it goes on after a save
+  int n = sb_kept(buf, sizeof buf); CHECK(n > 0); EQ(sb_kept(buf, 10), 0); n = sb_kept(buf, sizeof buf);
+  sb_select(find("Soccer")); run(2000); tap(SB_BAR); taps(SB_RIGHT, 2); run(5000); sb_set_brightness(0); EQ(G(SB_G_RUNNING), 1);
+  inGame(2); run(2000);
+  EQ(sb_sport(), find("Table tennis")); EQ(G(SB_G_PTS_L), 3); EQ(G(SB_G_PTS_R), 5); EQ(sb_opt(1), 1); EQ(sb_brightness(), 0);
+  tap(SB_LEFT); EQ(G(SB_G_PTS_L), 4);
+  hold(SB_LEFT); EQ(G(SB_G_PTS_L), 3); hold(SB_LEFT);     // the second undo takes the load itself back, with the clock stopped
+  EQ(sb_sport(), find("Soccer")); EQ(G(SB_G_PTS_R), 2); EQ(G(SB_G_RUNNING), 0); CHECK(G(SB_G_CLOCK_S) >= 5);
+  hold(SB_LEFT); EQ(G(SB_G_PTS_R), 1);                    // and the game's own undo still works
+  EQ((int)sb_kept_changes(), 1);
+
+  // it survives a power cut, a game after it does not change it, and nonsense is not taken
+  sb_init(); T += 5000; sb_tick(T); EQ(sb_kept(buf + 100, 156), 0);
+  EQ(sb_set_kept(buf, n), 1); EQ(sb_sport(), 0); EQ(G(SB_G_PTS_R), 0); EQ((int)sb_kept_changes(), 0);
+  tap(SB_LEFT); inGame(2); run(2000); EQ(G(SB_G_PTS_R), 5);
+  buf[0] ^= 0x55; EQ(sb_set_kept(buf, n), 0); EQ(sb_set_kept(buf, 3), 0); inGame(2); run(2000); EQ(G(SB_G_PTS_R), 5);
+
+  // a value that is still being chosen counts before the save
+  start("Basketball"); hold(SB_BAR); tap(SB_RIGHT); tap(SB_BAR); tap(SB_RIGHT);
+  sb_tap(SB_BAR, T); hold(SB_BAR); hold(SB_BAR); EQ(G(SB_G_MENU), 0);
+}
+
+static void coinToss() {
+  int left = 0, same = 0, last = -1;
+  const int N = 400;
+  for (int i = 0; i < N; i++) {
+    start("Table tennis"); run(20 * (i * 7 % 50)); inGame(2);
+    CHECK(!strcmp(sb_button_label(SB_BAR), "Go on"));
+    int w = G(SB_G_SERVER); left += w == 0; same += w == last; last = w;
+    if (i > 3) { tap(SB_LEFT); continue; }                // a press ends the show and is not a point
+    run(9000); EQ(G(SB_G_PTS_L) + G(SB_G_PTS_R), 0); CHECK(strcmp(sb_button_label(SB_BAR), "Go on"));   // it ends by itself
+    tap(SB_LEFT); tap(SB_LEFT); EQ(G(SB_G_SERVER), w ^ 1); hold(SB_LEFT); hold(SB_LEFT); EQ(G(SB_G_SERVER), w);   // the serve goes on from there
+  }
+  CHECK(left > N * 2 / 5 && left < N * 3 / 5); CHECK(same > N * 2 / 5 && same < N * 3 / 5);   // a fair coin
+
+  // it lands on the winner's side, in the winner's colour, also when the sides are swapped
+  for (int i = 0; i < 12; i++) {
+    start("Tennis"); if (i & 1) sb_swap_sides();
+    run(20 * (i * 11 % 37)); inGame(2); run(3000);
+    int side = G(SB_G_SERVER) ^ (i & 1);
+    const uint8_t *p = sb_frame() + (19 * SB_W + (side ? 50 : 13)) * 3;
+    EQ((int)((uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2]), (int)sb_ink(sb_color_ink(0, G(SB_G_SERVER))));
+  }
+  // once a game is on, the coin leaves the serve alone; a sport without a serve has none to give
+  for (int i = 0; i < 12; i++) {
+    start("Table tennis"); tap(SB_LEFT); run(20 * i); inGame(2); EQ(G(SB_G_SERVER), 0); EQ(G(SB_G_PTS_L), 1);
+    start("Foosball"); run(20 * i); inGame(2); EQ(G(SB_G_SERVER), 0);
+  }
+  start("Pickleball"); inGame(2); EQ(G(SB_G_SERVER_NUM), 2);
+  hold(SB_BAR); EQ(G(SB_G_MENU), 1); hold(SB_BAR); CHECK(strcmp(sb_button_label(SB_LEFT), "Go on"));
 }
 
 static void everySportDraws() {
@@ -192,22 +261,43 @@ static void menuPictures() {
     CHECK(found);
   }
 
-  // MENU stays in the left corner on every item, and only the sport has its label in the right one
-  start("Table tennis"); hold(SB_BAR);
-  int labels = 0, items = 0;
+  // on every item of every sport MENU stays in the left corner, clear of the item's own name in the right one
   std::vector<uint32_t> menuWord;
-  const std::vector<uint8_t> first = menuLines();
-  do {
-    std::vector<uint32_t> word; bool corner = false;
-    for (int y = 0; y < 8; y++) for (int x = 0; x < SB_W; x++) {
-      if (x < 21) word.push_back(lamp(x, y));
-      else if (lamp(x, y)) { corner = true; CHECK(x >= 39 && x <= 62); }   // clear of MENU, one column from the edge
+  for (int i = 0; i < sb_sport_count(); i++) {
+    start(sb_sport_name(i)); hold(SB_BAR);
+    std::vector<std::vector<uint32_t>> names;
+    const std::vector<uint8_t> first = menuLines();
+    do {
+      std::vector<uint32_t> word, name; bool edge = false, clear = true;
+      for (int y = 0; y < 8; y++) for (int x = 0; x < SB_W; x++) {
+        if (x < 21) word.push_back(lamp(x, y)); else name.push_back(lamp(x, y));
+        if (x == 62 && lamp(x, y)) edge = true;
+        if (((x > 20 && x < 24) || x == 63) && lamp(x, y)) clear = false;
+      }
+      if (menuWord.empty()) menuWord = word;
+      // the choices stay clear of the arrows
+      for (int y = 8; y < SB_H; y++) if (lamp(4, y) || lamp(60, y)) clear = false;
+      CHECK(word == menuWord); CHECK(edge); CHECK(clear);
+      for (auto &o : names) CHECK(o != name);
+      names.push_back(name);
+      tap(SB_RIGHT);
+    } while (menuLines() != first && names.size() < 20);
+    CHECK((int)names.size() == 5 + sb_opt_count() + sb_can_next_period() + (strcmp(sb_sport_name(i), "Countdown") != 0));
+  }
+
+  // every choice of every option looks different, and pressing the bar goes through all of them
+  for (int i = 0; i < sb_sport_count(); i++) {
+    start(sb_sport_name(i));
+    for (int k = 0; k < sb_opt_count(); k++) {
+      hold(SB_BAR); taps(SB_RIGHT, 2 + k + sb_can_next_period());
+      std::vector<std::vector<uint8_t>> looks;
+      for (int c = 0; c < sb_opt_choices(k); c++) {
+        EQ(sb_opt(k), c); for (auto &o : looks) CHECK(o != menuLines());
+        looks.push_back(menuLines()); tap(SB_BAR);
+      }
+      EQ(sb_opt(k), 0); CHECK(looks[0] == menuLines()); hold(SB_BAR);
     }
-    if (!items++) menuWord = word;
-    CHECK(word == menuWord); labels += corner;
-    tap(SB_RIGHT);
-  } while (menuLines() != first && items < 20);
-  CHECK(items > 5 && items < 20); EQ(labels, 1);
+  }
 
   // the N of MENU has its diagonal and both its legs, corner to corner
   start("Table tennis"); hold(SB_BAR);
@@ -223,10 +313,10 @@ static void menuPictures() {
     for (int o = 0; o < s; o++) CHECK(sb_color_ink(o, 0) != sb_color_ink(s, 0) || sb_color_ink(o, 1) != sb_color_ink(s, 1));
   }
   uint8_t buf[256]; int n = sb_save(buf, sizeof buf); buf[5] = 200; EQ(sb_load(buf, n), 1); EQ(sb_colors(), 0);
-  start("Table tennis"); hold(SB_BAR); taps(SB_RIGHT, 5);   // new game, sport, best of, points, swap, colours
+  start("Table tennis"); hold(SB_BAR); taps(SB_RIGHT, 5);   // game, sport, best of, points, sides, colours
   for (int s = 1; s <= sb_color_sets(); s++) {
     tap(SB_BAR); EQ(sb_colors(), s % sb_color_sets());
-    EQ((int)lamp(12, 22), (int)sb_ink(sb_color_ink(sb_colors(), 0))); EQ((int)lamp(50, 22), (int)sb_ink(sb_color_ink(sb_colors(), 1)));
+    EQ((int)lamp(12, 14), (int)sb_ink(sb_color_ink(sb_colors(), 0))); EQ((int)lamp(50, 14), (int)sb_ink(sb_color_ink(sb_colors(), 1)));
   }
 }
 
@@ -303,7 +393,7 @@ static void remote() {
   // "add button" is in the menu only with a Zigbee board
   for (int on = 0; on < 2; on++) {
     start("Table tennis"); sb_set_wireless(on); hold(SB_BAR);
-    for (int i = 0; i < 7; i++) tap(SB_RIGHT);             // new game, sport, best of, points, swap, colours, bright, then this
+    for (int i = 0; i < 7; i++) tap(SB_RIGHT);             // game, sport, best of, points, sides, colours, bright, then this
     tap(SB_BAR); EQ(G(SB_G_MENU), 0); EQ(sb_wants_button(), on); EQ(sb_wants_button(), 0);
   }
   sb_set_wireless(0);
@@ -344,7 +434,20 @@ static void pictures(const char *d) {
   start("Countdown"); tap(SB_BAR); run(83000); settle(); dump(d, "countdown");
   start("Table tennis"); hold(SB_BAR); tap(SB_RIGHT); tap(SB_BAR); taps(SB_RIGHT, 7); settle(); dump(d, "menu-sport");
   start("Table tennis"); hold(SB_BAR); settle(); dump(d, "menu"); tap(SB_RIGHT); settle(); dump(d, "menu-current-sport");
-  start("Table tennis"); hold(SB_BAR); taps(SB_RIGHT, 2); settle(); dump(d, "menu-option");
+  static const char *const ITEM[] = {"best-of", "points", "sides", "colors", "bright", "button", "exit"};
+  sb_set_wireless(1); start("Table tennis"); hold(SB_BAR); tap(SB_RIGHT);
+  for (const char *i : ITEM) { tap(SB_RIGHT); settle(); dump(d, (std::string("menu-") + i).c_str()); }
+  sb_set_wireless(0);
+  static const char *const FULL[] = {"Badminton", "Soccer", "Basketball", "Pool", "Chess clock", "American football", "Ice hockey", "Padel"};
+  for (const char *s : FULL) {                             // the last option of each, one step on
+    start(s); hold(SB_BAR);
+    if (sb_can_next_period()) { settle(); dump(d, (std::string("menu-next-") + s).c_str()); tap(SB_RIGHT); }
+    taps(SB_RIGHT, 1 + sb_opt_count()); tap(SB_BAR); settle(); dump(d, (std::string("menu-option-") + s).c_str());
+  }
+  start("Table tennis"); hold(SB_BAR); tap(SB_BAR); settle(); dump(d, "game-new"); tap(SB_RIGHT); settle(); dump(d, "game-save"); tap(SB_BAR); T += 200; sb_tick(T); dump(d, "game-saved");
+  hold(SB_BAR); settle(); dump(d, "game-with-load"); tap(SB_BAR); taps(SB_RIGHT, 2); settle(); dump(d, "game-load"); tap(SB_RIGHT); settle(); dump(d, "game-toss"); tap(SB_BAR);
+  for (int i = 0; i < 6; i++) { run(140); dump(d, ("toss-" + std::to_string(i)).c_str()); }
+  run(2400); dump(d, "toss-end");
   start("Table tennis"); hold(SB_BAR); taps(SB_RIGHT, 5);
   for (int s = 0; s < sb_color_sets(); s++) { sb_set_colors(s); settle(); dump(d, ("menu-colors-" + std::to_string(s + 1)).c_str()); }
   start("Badminton"); taps(SB_LEFT, 21); endBreak(); taps(SB_LEFT, 21); settle(); dump(d, "win");
@@ -373,7 +476,7 @@ int main(int argc, char **argv) {
   if (argc > 2 && !strcmp(argv[1], "--app")) { samples(argv[2]); return 0; }
   if (argc > 1) { pictures(argv[1]); return 0; }
   tableTennis(); undoAndSwap(); badminton(); volleyball(); pickleball(); tennis(); soccer(); basketball();
-  chess(); baseball(); menuAndSave(); everySportDraws(); menuPictures(); packing(); remote();
+  chess(); baseball(); menuAndSave(); gameChoices(); coinToss(); everySportDraws(); menuPictures(); packing(); remote();
   printf("%d sports, %d checks, %d failed\n", sb_sport_count(), checks, fails);
   return fails ? 1 : 0;
 }
