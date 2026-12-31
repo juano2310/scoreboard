@@ -42,10 +42,11 @@ uint32_t pendT[2];
 uint32_t breakUntil, cardUntil;
 uint8_t sndQ[8]; int sndN;
 int noteKind, noteValue;                // see sb_note
+uint8_t wireless, wantsButton;          // see sb_set_wireless
 
-enum { M_NEXT, M_NEW, M_SPORT, M_OPT0, M_OPT1, M_SWAP, M_COLORS, M_BRIGHT, M_EXIT };
+enum { M_NEXT, M_NEW, M_SPORT, M_OPT0, M_OPT1, M_SWAP, M_COLORS, M_BRIGHT, M_ADD, M_EXIT };
 uint8_t menu;                        // 0 game, 1 menu, 2 choosing a sport
-uint8_t mItems[10]; int mCount, mItem, mSport;
+uint8_t mItems[11]; int mCount, mItem, mSport;
 
 // ------------------------------------------------------------------ small helpers
 const Sport &sp() { return SPORTS[g.sport]; }
@@ -267,7 +268,9 @@ void buildMenu() {
   if (S.opt[0].label) mItems[mCount++] = M_OPT0;
   if (S.opt[1].label) mItems[mCount++] = M_OPT1;
   if (S.kind != K_TIMER) mItems[mCount++] = M_SWAP;
-  mItems[mCount++] = M_COLORS; mItems[mCount++] = M_BRIGHT; mItems[mCount++] = M_EXIT;
+  mItems[mCount++] = M_COLORS; mItems[mCount++] = M_BRIGHT;
+  if (wireless) mItems[mCount++] = M_ADD;
+  mItems[mCount++] = M_EXIT;
 }
 
 void setOption(int k, int i) {
@@ -313,6 +316,7 @@ void menuTap(int id) {
     case M_SWAP: g.swap ^= 1; snd(SB_SND_TICK); touch(); break;
     case M_COLORS: g.colors = (uint8_t)((g.colors + 1) % 4); snd(SB_SND_TICK); touch(); break;
     case M_BRIGHT: g.bright = (uint8_t)((g.bright + 1) % 4); snd(SB_SND_TICK); touch(); break;
+    case M_ADD: wantsButton = 1; menu = 0; snd(SB_SND_TICK); break;
     default: menu = 0; snd(SB_SND_TICK); break;
   }
 }
@@ -621,6 +625,7 @@ void drawMenu() {
       case M_SWAP: l1 = "SWAP"; l2 = "SIDES"; break;
       case M_COLORS: l1 = "COLORS"; v[0] = (char)('1' + g.colors); v[1] = 0; l2 = v; break;
       case M_BRIGHT: l1 = "BRIGHT"; v[0] = (char)('1' + g.bright); v[1] = 0; l2 = v; break;
+      case M_ADD: l1 = "ADD"; l2 = "BUTTON"; break;
       default: l1 = "BACK"; break;
     }
     card("MENU", l1, l2, PAL[0][0]);
@@ -635,6 +640,20 @@ void drawNote() {
     textC(32, 3, "PAIRING CODE", DIM, true);
     int v = noteValue, div = 100000;
     for (int i = 0; i < 6; i++, div /= 10) seg(6 + i * 8 + (i > 2 ? 4 : 0), 13, MED_W, MED_H, MED_T, SEG[v / div % 10], BONE);
+    return;
+  }
+  if (noteKind == SB_NOTE_JOIN) {
+    textC(32, 3, "ADD A BUTTON", DIM, true);
+    int v = noteValue > 99 ? 99 : noteValue;
+    if (v > 9) seg(24, 14, MED_W, MED_H, MED_T, SEG[v / 10], BONE);
+    seg(v > 9 ? 33 : 29, 14, MED_W, MED_H, MED_T, SEG[v % 10], BONE);
+    return;
+  }
+  if (noteKind == SB_NOTE_ADDED) {
+    static const char *const WHICH[3] = {"LEFT", "BAR", "RIGHT"};
+    int w = noteValue > 2 ? 1 : noteValue;
+    textC(32, 3, "BUTTON ADDED", DIM, true);
+    textC(32, 15, WHICH[w], w == 1 ? BONE : teamColor(teamAt(w == 0 ? 0 : 1)), false);
     return;
   }
   textC(32, 3, "UPDATING", DIM, true);
@@ -669,7 +688,7 @@ void sb_init(void) {
   uint8_t *b = (uint8_t *)&g;
   for (unsigned i = 0; i < sizeof(Game); i++) b[i] = 0;
   g.ver = GAME_VER; g.bright = 2;
-  undoN = 0; sndN = 0; menu = 0; noteKind = 0; nowMs = lastMs = 0; changes = 0; cardUntil = 0;
+  undoN = 0; sndN = 0; menu = 0; noteKind = 0; wantsButton = 0; nowMs = lastMs = 0; changes = 0; cardUntil = 0;
   for (int i = 0; i < 3; i++) { btn[i].down = 0; btn[i].fired = 0; btn[i].t0 = 0; }
   applyOptions(); resetGame(); render();
 }
@@ -820,6 +839,9 @@ void sb_note(int what, int value) {
   noteKind = what;
   noteValue = value < 0 ? 0 : what == SB_NOTE_UPDATE && value > 100 ? 100 : value;
 }
+
+void sb_set_wireless(int on) { wireless = on ? 1 : 0; }
+int sb_wants_button(void) { int v = wantsButton; wantsButton = 0; return v; }
 
 int sb_pack(uint8_t *out, int cap) {
   uint8_t pal[16][3]; int n = 0;

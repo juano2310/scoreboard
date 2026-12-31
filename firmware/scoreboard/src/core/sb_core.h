@@ -64,8 +64,14 @@ uint32_t sb_color(int set, int team);                 // 0xRRGGBB
 void sb_swap_sides(void);
 
 // ---- something that covers the game for a moment
-enum { SB_NOTE_NONE = 0, SB_NOTE_CODE, SB_NOTE_UPDATE };
-void sb_note(int what, int value);                    // the six digits of a pairing code, or percent done
+enum { SB_NOTE_NONE = 0, SB_NOTE_CODE, SB_NOTE_UPDATE, SB_NOTE_JOIN, SB_NOTE_ADDED };
+// value: the six digits of a pairing code, percent done, seconds a wireless button has left to join, or
+// which of the three buttons the new one is
+void sb_note(int what, int value);
+
+// ---- wireless buttons, when a Zigbee board is connected: the menu then has "add button"
+void sb_set_wireless(int on);
+int sb_wants_button(void);                            // 1 once after it was chosen
 
 // The picture made small: number of colours, their R G B, then runs of pixels row by row.
 // One byte a run: high half the colour, low half the length less 1. A low half of 15 means 16 and

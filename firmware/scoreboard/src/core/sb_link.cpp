@@ -30,7 +30,7 @@ struct Out {
 
 }  // namespace
 
-int sb_link_status(char *out, int cap, const char *board, const char *version, int buttons) {
+int sb_link_status(char *out, int cap, const char *board, const char *version, int buttons, const char *more) {
   Out o = {out, cap, 0, true};
   o.add("{\"board\":"); o.text(board);
   o.add(",\"version\":"); o.text(version);
@@ -48,7 +48,7 @@ int sb_link_status(char *out, int cap, const char *board, const char *version, i
   o.add("],\"pal\":[");
   for (int s = 0; s < 4; s++)
     o.add("%s\"%06lx%06lx\"", s ? "," : "", (unsigned long)sb_color(s, 0), (unsigned long)sb_color(s, 1));
-  o.add("]}");
+  o.add(more && *more ? "],%s}" : "]%s}", more ? more : "");
   return o.done();
 }
 

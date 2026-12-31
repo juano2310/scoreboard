@@ -4,6 +4,7 @@
 // with the website). This file only connects that core to the hardware:
 //   - the LED panel            ESP32-HUB75-MatrixPanel-DMA
 //   - the button board         PCA9536 on GPIO45 (SDA) and GPIO46 (SCL), address 0x41
+//   - wireless buttons         an ESP32-C6 with firmware/zigbee on the same four wires, address 0x42
 //   - saving the game          Preferences, so a power cut does not lose the score
 //   - the app                  Bluetooth: remote control and firmware updates, see ble.cpp
 //
@@ -25,6 +26,7 @@
 #include "src/core/sb_link.h"
 #include "updater.h"
 #include "version.h"
+#include "wireless.h"
 
 // found in the built image by tools/pack_firmware.py, and printed when the board starts
 static const char FW_TAG[] = "SCOREBOARD-FW=" FW_VERSION ";";
@@ -83,6 +85,26 @@ void pollButtons(uint32_t now) {
   stable = b;
 }
 
+// A wireless button does what the button it stands for does. Two quick presses are two presses.
+void pollWireless(uint32_t now) {
+  wireless::poll(now);
+  sb_set_wireless(wireless::found());
+  if (sb_wants_button()) wireless::letIn(60);
+  uint8_t role, press;
+  while (wireless::next(role, press)) {
+    if (role > SB_RIGHT) continue;
+    if (press == ZBL_LONG) sb_hold(role, now);
+    else for (int i = press == ZBL_DOUBLE ? 2 : 1; i > 0; i--) sb_tap(role, now);
+  }
+}
+
+// From the app: 'Z' 'J' seconds, 'Z' 'M' button role, 'Z' 'X' button
+void runWireless(const uint8_t *c, int n) {
+  if (n >= 3 && c[1] == 'J') wireless::letIn(c[2]);
+  else if (n >= 4 && c[1] == 'M') wireless::setRole(c[2], c[3]);
+  else if (n >= 3 && c[1] == 'X') wireless::forget(c[2]);
+}
+
 void pollSerial(uint32_t now) {
   for (int i = 0; i < 3; i++)
     if (serialUp[i] && now >= serialUp[i]) { sb_button(i, 0, now); serialUp[i] = 0; }
@@ -116,21 +138,24 @@ void saveIfChanged(uint32_t now) {
   if (now - changedAt >= SAVE_AFTER_MS) save();
 }
 
-// What covers the game: the code while a phone pairs, and how far an update is.
-void showNotes() {
+// What covers the game: the code while a phone pairs, how far an update is, and a wireless button joining.
+void showNotes(uint32_t now) {
   int done = updater::percent(), code = ble::pairingCode();
   if (done >= 0) sb_note(SB_NOTE_UPDATE, done);
   else if (code >= 0) sb_note(SB_NOTE_CODE, code);
+  else if (wireless::added(now) >= 0) sb_note(SB_NOTE_ADDED, wireless::added(now));
+  else if (wireless::joinSeconds() > 0) sb_note(SB_NOTE_JOIN, wireless::joinSeconds());
   else sb_note(SB_NOTE_NONE, 0);
 }
 
 // The app shows this same picture, and names its buttons after the state of the game.
 void tellApp() {
   static uint8_t packed[SB_PACK_MAX];
-  static char json[512];
+  static char json[512], zb[160];
   if (!ble::connected()) return;
   ble::setPicture(packed, sb_pack(packed, sizeof packed));
-  if (sb_link_status(json, sizeof json, BOARD_ID, FW_VERSION, buttonsFound)) ble::setStatus(json);
+  wireless::json(zb, sizeof zb);
+  if (sb_link_status(json, sizeof json, BOARD_ID, FW_VERSION, buttonsFound, zb)) ble::setStatus(json);
 }
 
 // The sounds are decided by the core; the driver board's codec is not wired up here yet.
@@ -151,6 +176,7 @@ void setup() {
   buttonBus.begin(PIN_SDA, PIN_SCL, I2C_HZ);
   gpio_pullup_en((gpio_num_t)PIN_SDA);
   gpio_pullup_en((gpio_num_t)PIN_SCL);
+  wireless::begin(buttonBus);
 
   sb_init();
   prefs.begin("scoreboard", false);
@@ -169,13 +195,16 @@ void loop() {
   bool updating = updater::percent() >= 0;
   if (now >= nextPoll && !updating) {                  // nobody can see the score during an update
     nextPoll = now + 10;
-    pollButtons(now); pollSerial(now);
+    pollButtons(now); pollWireless(now); pollSerial(now);
     ble::Command c;
-    while (ble::next(c)) sb_link_run(c.bytes, c.n, now);
+    while (ble::next(c)) {
+      if (c.bytes[0] == 'Z') runWireless(c.bytes, c.n);
+      else sb_link_run(c.bytes, c.n, now);
+    }
   }
   if (now >= nextFrame) {
     nextFrame = now + 20;                              // 50 pictures a second
-    showNotes();
+    showNotes(now);
     sb_tick(now);
     show();
     playSounds();

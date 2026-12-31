@@ -4,8 +4,9 @@
 #pragma once
 #include <stdint.h>
 
-// The state of the game and the settings as JSON. Returns the length, 0 if it does not fit.
-int sb_link_status(char *out, int cap, const char *board, const char *version, int buttons);
+// The state of the game and the settings as JSON. more is put in as it is, for example "zb":{...}, or 0.
+// Returns the length, 0 if it does not fit.
+int sb_link_status(char *out, int cap, const char *board, const char *version, int buttons, const char *more);
 
 // One sport as JSON, no longer than longest: its note is left out first.
 int sb_link_sport(int i, char *out, int cap, int longest);

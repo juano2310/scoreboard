@@ -84,6 +84,66 @@ class TeamColors {
   final int second;
 }
 
+/// What a wireless button does. The same numbers as ZBL_LEFT and so on in the firmware.
+enum ButtonRole {
+  left('Left'),
+  bar('Bar'),
+  right('Right'),
+  off('Off');
+
+  const ButtonRole(this.label);
+
+  final String label;
+}
+
+/// A Zigbee button that belongs to the scoreboard.
+class WirelessButton {
+  const WirelessButton({required this.role, required this.battery, required this.address});
+
+  final ButtonRole role;
+
+  /// In percent, null until the button has said it.
+  final int? battery;
+
+  /// The end of its own address, to tell two apart.
+  final String address;
+}
+
+/// The Zigbee board and its buttons.
+class Wireless {
+  const Wireless({required this.joinSeconds, required this.presses, required this.last, required this.buttons});
+
+  /// How long a new button may still join. 0 when none may.
+  final int joinSeconds;
+
+  /// Counts presses, and starts again at 256.
+  final int presses;
+
+  /// Which button was pressed last. Says nothing while [presses] is 0.
+  final int last;
+  final List<WirelessButton> buttons;
+
+  static Wireless fromJson(Map<String, Object?> json) => Wireless(
+        joinSeconds: _int(json, 'j'),
+        presses: _int(json, 'n'),
+        last: _int(json, 'w'),
+        buttons: <WirelessButton>[
+          for (final Object? b in (json['b'] as List<Object?>?) ?? const <Object?>[])
+            if (b is List<Object?> && b.length == 3) _button(b),
+        ],
+      );
+
+  static WirelessButton _button(List<Object?> b) {
+    final Object? role = b[0];
+    final Object? battery = b[1];
+    return WirelessButton(
+      role: role is int && role >= 0 && role < ButtonRole.values.length ? ButtonRole.values[role] : ButtonRole.off,
+      battery: battery is int && battery >= 0 ? battery : null,
+      address: '${b[2]}',
+    );
+  }
+}
+
 class Sport {
   const Sport({required this.index, required this.name, required this.group, required this.note});
 
@@ -111,6 +171,7 @@ class BoardStatus {
     required this.keys,
     required this.options,
     required this.palette,
+    this.wireless,
   });
 
   final String board;
@@ -132,6 +193,9 @@ class BoardStatus {
   final List<String> keys;
   final List<SportOption> options;
 
+  /// Null when no Zigbee board is connected.
+  final Wireless? wireless;
+
   /// The colour sets to choose from.
   final List<TeamColors> palette;
 
@@ -147,6 +211,7 @@ class BoardStatus {
   String key(int button) => button < keys.length ? keys[button] : '';
 
   static BoardStatus fromJson(Map<String, Object?> json) => BoardStatus(
+        wireless: json['zb'] is Map<String, Object?> ? Wireless.fromJson(json['zb']! as Map<String, Object?>) : null,
         board: (json['board'] as String?) ?? '',
         version: (json['version'] as String?) ?? '',
         sport: _int(json, 'sport'),
@@ -281,6 +346,12 @@ class BoardBle {
   Future<void> setOption(int option, int choice) => _command('O', <int>[option, choice]);
   Future<void> setColors(int choice) => _command('C', <int>[choice]);
   Future<void> setBrightness(int level) => _command('L', <int>[level]);
+
+  /// Lets a new wireless button join for [seconds], 0 stops.
+  Future<void> letButtonIn(int seconds) => _command('Z', <int>['J'.codeUnitAt(0), seconds]);
+  Future<void> setButtonRole(int button, ButtonRole role) =>
+      _command('Z', <int>['M'.codeUnitAt(0), button, role.index]);
+  Future<void> forgetButton(int button) => _command('Z', <int>['X'.codeUnitAt(0), button]);
 
   /// Asks for the picture that is on now. The scoreboard sends the ones after it by itself.
   Future<void> askPicture() => _command('R');

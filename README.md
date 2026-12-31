@@ -17,6 +17,7 @@ By [Risso Design](https://rissodesign.com/).
 | Rules core, 35 sports | Written. 205 rule checks pass on a PC |
 | Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7) and is released by GitHub Actions. Runs on the driver board and lights the LED panel (December 2026). **The buttons are not yet tested** |
 | App (Flutter) | Written: live display, the three buttons, sports, settings and firmware updates over Bluetooth. **Not yet tried on the board** |
+| Wireless buttons | Firmware for an ESP32-C6 with Zigbee, written for Sonoff SNZB-01 buttons. Compiles, and its tests pass on a PC. **Not yet tried on a board or with a button** |
 | Web site | Built. A 3D scoreboard made from the CAD parts, its display lit by the rules core running as WebAssembly |
 | Case | Modelled and checked for collisions in CAD, both ways up. A first body was printed in December 2026: its square side ribs sagged, so the ribs now have 45 degree sides. **The new body is not yet printed** |
 | Button board | Laid out, DRC clean. First boards ordered in December 2026, black mask. **Not yet tested** |
@@ -65,7 +66,8 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 |---|---|
 | `app` | The phone and web app, in Flutter |
 | `firmware/scoreboard` | The Arduino sketch. `src/core` is the rules, the menu and the 64 x 32 picture, with no hardware in it. `ble.cpp` is the link to the app |
-| `firmware/test` | The rule tests. `sh firmware/test/run.sh` |
+| `firmware/zigbee` | The sketch for the optional Zigbee board, an ESP32-C6 SuperMini |
+| `firmware/test` | The tests of the rules, the messages to the app and the Zigbee board. `sh firmware/test/run.sh` |
 | `firmware/tools` | Builds the core as WebAssembly, makes the fonts, turns test pictures into PNG |
 | `hardware/case` | The case: CadQuery model, print files, collision checks, line drawings |
 | `hardware/button_board` | The button board: KiCad project, Gerbers, BOM, placement file |
@@ -88,6 +90,7 @@ tennis, sports with a game clock, the chess clock, baseball, and a plain countdo
 | 7 | M3 x 6 button-head screw | 6 button pins, 1 socket clamp |
 | 6 | M3 washer, 7 mm across, 0.5 mm thick | Under the button pin screws |
 | 1 | 1/4"-20 heat-set insert | Tripod thread, 8.0 mm hole |
+| 1 | ESP32-C6 SuperMini | Optional, for wireless buttons. See [Wireless buttons](#wireless-buttons) |
 | 4 | Clear silicone push-in "tusk" feet, 5 mm size | 8.5 mm head, 3 mm thick, 7.5 mm barbed stem. The ones on the screw dispenser and Tap Deck |
 
 ## The case
@@ -158,6 +161,49 @@ slides through.
 **Wrong or dim colours?** The power cable of step 5 is missing or loose. Without it the panel still
 glows, on the little power that reaches it through the data pins.
 
+## Wireless buttons
+
+Optional: an ESP32-C6 SuperMini lets Zigbee buttons keep score, up to six of them. The scoreboard is
+the whole Zigbee network, so no hub and no Wi-Fi is needed.
+
+![Four wires between the driver board's GPIO connector and the ESP32-C6](docs/img/zigbee-wiring.png)
+
+| Driver board, GPIO connector | ESP32-C6 SuperMini |
+|---|---|
+| IO45 | 20 |
+| IO46 | 19 |
+| 3V3 | 3V3 |
+| GND | GND |
+
+1. **Put the firmware on the ESP32-C6 first, over USB, before it is wired up.** The installer on the web
+   site finds out which of the two boards is plugged in. From then on leave its USB empty while it is
+   connected to the scoreboard: both would feed its 3.3 V.
+2. Connect the four wires with the power off. Go by the printed names: a ready-made SH1.0 cable has its
+   colors in another order than this connector.
+3. With the button board: solder the ESP32-C6 to the four spare pads on that board, marked SDA, SCL, 3V3
+   and GND, and leave the one cable to the GPIO connector as it is. Both boards share the wires.
+4. On the scoreboard, hold the bar for the menu and choose ADD BUTTON, or use the app. The display counts
+   down from 60.
+5. Hold the reset button of the Zigbee button for 5 seconds until its light flashes. On a Sonoff SNZB-01
+   it is under the back cover. The display says which button it is now.
+
+The first one is the left button, the second the right one, the third the bar. The app changes that, shows
+the batteries and removes buttons.
+
+| On the Zigbee button | On the scoreboard |
+|---|---|
+| One press | The same press. It counts about half a second later: a Sonoff button waits to see if a second one follows |
+| Two quick presses | Two presses |
+| Long press, about 2 seconds | A hold: takes the last score back, or opens the menu |
+
+The light on the ESP32-C6 is red without a network, blinks blue while a button can join, and flashes white
+for a press. Its BOOT button also lets a button in. Holding BOOT for ten seconds forgets every button.
+Without a Zigbee button the wires can be tried over USB, with the 3V3 wire off: send `l`, `b` or `r` for a
+press and `L`, `B` or `R` for a hold.
+
+To build it in the Arduino IDE: board "ESP32C6 Dev Module", USB CDC On Boot: Enabled, Flash Size: 4MB,
+Zigbee Mode: Zigbee ZCZR (coordinator/router), Partition Scheme: Zigbee ZCZR 4MB with spiffs.
+
 ## Firmware
 
 Arduino IDE: open `firmware/scoreboard`, choose the board "ESP32S3 Dev Module" (USB CDC On Boot:
@@ -183,7 +229,7 @@ It talks to the scoreboard over Bluetooth, so neither needs a network, except to
 |---|---|
 | Remote | Shows the display lamp by lamp, with the three buttons under it. Tap to score, hold to undo. Each button says what it does at that moment |
 | Sports | All the sports the scoreboard knows. The list comes from the scoreboard, so new firmware brings new sports without a new app |
-| Settings | The sport's options, swap sides, end the period, new game, brightness and colours |
+| Settings | The sport's options, swap sides, end the period, new game, brightness and colours, and the wireless buttons |
 | Firmware | Installs the latest release over Bluetooth |
 
 The first time a phone connects, the scoreboard shows six digits to type in. One phone can be connected
@@ -211,9 +257,9 @@ after a change to `sb_link.cpp` or `sb_pack`. The messages are described at the 
 
 ## Releases
 
-Every change to `firmware/scoreboard` that reaches `main` becomes a release, made by
-`.github/workflows/release.yml`: the rule tests run, the firmware is built for the ESP32-S3, and
-the release gets `scoreboard-full.bin` (for USB), `scoreboard-app.bin`, `manifest.json`,
+Every change to `firmware/scoreboard` or `firmware/zigbee` that reaches `main` becomes a release, made by
+`.github/workflows/release.yml`: the tests run, both firmwares are built, and the release
+gets `scoreboard-full.bin` and `scoreboard-zigbee-full.bin` (for USB), `scoreboard-app.bin`, `manifest.json`,
 `SHA256SUMS.txt`, the print files of the case and the Gerbers of the button board. The version
 counts up by itself from the last tag, starting at 0.1.0. To choose one, run the workflow by hand
 (Actions > Release > Run workflow) with a version.

@@ -96,6 +96,38 @@ void main() {
     expect(find.byKey(const ValueKey<String>('bar')), findsOneWidget);
   });
 
+  testWidgets('adds a wireless button and changes what it does', (WidgetTester tester) async {
+    final FakeBoard board = FakeBoard();
+    Map<String, Object?> zigbee(int seconds, List<Object?> buttons) => <String, Object?>{
+          'zb': <String, Object?>{'j': seconds, 'n': 0, 'w': 0, 'b': buttons},
+        };
+    board.state = <String, Object?>{...board.state, ...zigbee(0, <Object?>[])};
+    await open(tester, FakeRadio(<FakeBoard>[board]), size: const Size(500, 2600));
+    await link(tester);
+    await tester.tap(find.text('SETTINGS'));
+    await tester.pumpAndSettle();
+    board.commands.clear();
+    await tester.tap(find.text('ADD A BUTTON'));
+    await tester.pumpAndSettle();
+    expect(board.commands, <String>['Z 74 60']);
+    board.change(zigbee(58, <Object?>[]));
+    await tester.pumpAndSettle();
+    expect(find.text('STOP, 58 S LEFT'), findsOneWidget);
+    board.change(zigbee(0, <Object?>[
+      <Object?>[0, 87, '3F2A'],
+    ]));
+    await tester.pumpAndSettle();
+    expect(find.text('Button 3F2A'), findsOneWidget);
+    expect(find.text('BATTERY 87 %'), findsOneWidget);
+    await tester.tap(find.text('RIGHT'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('REMOVE'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('REMOVE').last);
+    await tester.pumpAndSettle();
+    expect(board.commands, <String>['Z 74 60', 'Z 77 0 2', 'Z 88 0']);
+  });
+
   testWidgets('updates the firmware and comes back by itself', (WidgetTester tester) async {
     final FakeBoard before = FakeBoard();
     final FakeBoard after = FakeBoard();

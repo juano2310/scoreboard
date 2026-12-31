@@ -185,7 +185,9 @@ static bool samePicture(const std::vector<uint8_t> &b) {
   return px.size() == SB_W * SB_H * 3 && !memcmp(px.data(), sb_frame(), px.size());
 }
 static void cmd(std::vector<uint8_t> c) { T += 20; EQ(sb_link_run(c.data(), (int)c.size(), T), 1); sb_tick(T); }
-static std::string status() { char b[512]; int n = sb_link_status(b, sizeof b, "64x32", "1.2.3", 1); return std::string(b, (size_t)n); }
+// as long as it gets: six wireless buttons, each with its battery
+static const char *ZB = "\"zb\":{\"j\":180,\"n\":255,\"w\":5,\"b\":[[2,100,\"3F2A\"],[2,100,\"3F2A\"],[1,100,\"3F2A\"],[0,-1,\"3F2A\"],[3,100,\"3F2A\"],[2,100,\"3F2A\"]]}";
+static std::string status() { char b[512]; int n = sb_link_status(b, sizeof b, "64x32", "1.2.3", 1, ZB); return std::string(b, (size_t)n); }
 static bool has(const std::string &s, const char *t) { return s.find(t) != std::string::npos; }
 
 static void packing() {
@@ -206,7 +208,7 @@ static void packing() {
     CHECK(sb_link_sport(i, b, sizeof b, 253) > 0 && has(b, "\"d\":"));   // the usual connection takes the note too
     CHECK(sb_link_sport(i, b, sizeof b, 100) > 0 && strlen(b) <= 100);      // a poor one still gets the name
   }
-  CHECK(words < 480);                                    // one Bluetooth value holds 512
+  CHECK(words < 512);                                    // one Bluetooth value holds 512
   uint8_t small[20];
   EQ(sb_pack(small, sizeof small), 0);
   printf("packed picture up to %zu bytes, status up to %zu\n", most, words);
@@ -237,10 +239,19 @@ static void remote() {
   EQ(sb_can_next_period(), 0); CHECK(!strcmp(sb_button_label(SB_BAR), "New game")); CHECK(!strcmp(sb_button_label(SB_LEFT), ""));
   cmd({'T', 1}); EQ(G(SB_G_OVER), 0); cmd({'H', 1}); EQ(G(SB_G_MENU), 1); CHECK(!strcmp(sb_button_label(SB_BAR), "Choose"));
 
-  // the two things that cover the game
+  // "add button" is in the menu only with a Zigbee board
+  for (int on = 0; on < 2; on++) {
+    start("Table tennis"); sb_set_wireless(on); hold(SB_BAR);
+    for (int i = 0; i < 7; i++) tap(SB_RIGHT);             // new game, sport, best of, points, swap, colours, bright, then this
+    tap(SB_BAR); EQ(G(SB_G_MENU), 0); EQ(sb_wants_button(), on); EQ(sb_wants_button(), 0);
+  }
+  sb_set_wireless(0);
+
+  // the things that cover the game
   start("Tennis"); tap(SB_LEFT); std::vector<uint8_t> game = pack();
   sb_note(SB_NOTE_CODE, 42); sb_tick(T); std::vector<uint8_t> code = pack(); CHECK(samePicture(code)); CHECK(code != game);
   sb_note(SB_NOTE_UPDATE, 250); sb_tick(T); CHECK(samePicture(pack()));
+  sb_note(SB_NOTE_JOIN, 9); sb_tick(T); CHECK(samePicture(pack())); sb_note(SB_NOTE_ADDED, 2); sb_tick(T); CHECK(samePicture(pack()));
   sb_note(SB_NOTE_NONE, 0); sb_tick(T); CHECK(pack() == game);
 }
 
@@ -274,6 +285,7 @@ static void pictures(const char *d) {
   start("Table tennis"); hold(SB_BAR); taps(SB_RIGHT, 2); settle(); dump(d, "menu-option");
   start("Badminton"); taps(SB_LEFT, 21); endBreak(); taps(SB_LEFT, 21); settle(); dump(d, "win");
   sb_note(SB_NOTE_CODE, 280417); settle(); dump(d, "pairing"); sb_note(SB_NOTE_UPDATE, 64); settle(); dump(d, "update");
+  sb_note(SB_NOTE_JOIN, 47); settle(); dump(d, "join"); sb_note(SB_NOTE_ADDED, 0); settle(); dump(d, "added");
 }
 
 static void put(const std::string &p, const void *d, size_t n) {
@@ -287,7 +299,7 @@ static void samples(const std::string &d) {
   std::vector<uint8_t> p = pack();
   put(d + "/picture.packed", p.data(), p.size()); put(d + "/picture.rgb", sb_frame(), SB_W * SB_H * 3);
   std::string s = status(); put(d + "/status.json", s.data(), s.size());
-  start("Padel"); s = status(); put(d + "/status-padel.json", s.data(), s.size());
+  start("Padel"); ZB = ""; s = status(); put(d + "/status-padel.json", s.data(), s.size());
   std::string all; char b[256];
   for (int i = 0; i < sb_sport_count(); i++) { all.append(b, (size_t)sb_link_sport(i, b, sizeof b, 253)); all += "\n"; }
   put(d + "/sports.jsonl", all.data(), all.size());

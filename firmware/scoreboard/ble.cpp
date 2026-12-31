@@ -5,6 +5,7 @@
 //   status   read, paired only          the state of the game and the settings, see sb_link_status
 //   command  write, paired only         first byte says what:
 //              T H S G N O W C L          play and settings, see sb_link_run
+//              Z                          wireless buttons, see runWireless in scoreboard.ino
 //              'P'                        list the sports
 //              'R'                        send the picture again
 //              'U' size(4, low first) sha256(32)   start an update

@@ -26,11 +26,19 @@ void main() {
     expect(status.palette, hasLength(4));
     expect(status.sideColor(0), 0xFF6A3D);
     expect(status.sideColor(1), 0x57A6FF);
+    expect(status.wireless?.joinSeconds, 180);
+    expect(status.wireless?.buttons, hasLength(6));
+    expect(status.wireless?.buttons[2].role, ButtonRole.bar);
+    expect(status.wireless?.buttons[2].battery, 100);
+    expect(status.wireless?.buttons[3].battery, isNull);
+    expect(status.wireless?.buttons[4].role, ButtonRole.off);
+    expect(status.wireless?.buttons[0].address, '3F2A');
 
     final BoardStatus padel = statusOf('status-padel.json');
     expect(padel.options.last.isSwitch, isTrue);
     expect(padel.options.last.text(0), 'On');
     expect(padel.inPlay, isFalse);
+    expect(padel.wireless, isNull); // no Zigbee board
   });
 
   test('swapped sides swap the colours', () {
@@ -59,7 +67,13 @@ void main() {
     await board.swapSides();
     await board.newGame();
     await board.endPeriod();
-    expect(fake.commands, <String>['T 0', 'H 2', 'S 11', 'O 1 2', 'L 3', 'C 1', 'W', 'G', 'N']);
+    await board.letButtonIn(60);
+    await board.setButtonRole(1, ButtonRole.right);
+    await board.forgetButton(0);
+    expect(fake.commands, <String>[
+      'T 0', 'H 2', 'S 11', 'O 1 2', 'L 3', 'C 1', 'W', 'G', 'N', //
+      'Z 74 60', 'Z 77 1 2', 'Z 88 0',
+    ]);
   });
 
   test('the display comes through in large and in small pieces', () async {

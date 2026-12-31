@@ -330,9 +330,23 @@ class RdActions extends StatelessWidget {
 
 /// A setting with a few choices, under its name. The one that is set is filled.
 class RdChoice extends StatelessWidget {
-  const RdChoice({super.key, required this.name, required this.choices, required this.chosen, required this.onChosen});
+  const RdChoice({
+    super.key,
+    required this.name,
+    required this.choices,
+    required this.chosen,
+    required this.onChosen,
+    this.detail,
+    this.action,
+  });
 
   final String name;
+
+  /// A label beside the name.
+  final String? detail;
+
+  /// Something to tap, at the end of the line with the name.
+  final Widget? action;
 
   /// What each choice shows: a word, or a small drawing.
   final List<Widget Function(Color ink)> choices;
@@ -347,13 +361,22 @@ class RdChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ValueChanged<int>? tell = onChosen;
+    final String? more = detail;
+    final Widget? end = action;
     return Container(
       decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: RdColors.line))),
       padding: const EdgeInsets.symmetric(horizontal: RdSpace.s5, vertical: RdSpace.s4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(name, style: RdText.row),
+          Row(
+            children: <Widget>[
+              Flexible(child: Text(name, style: RdText.row)),
+              const SizedBox(width: RdSpace.s3),
+              Expanded(child: more == null ? const SizedBox.shrink() : RdLabel(more)),
+              if (end != null) end,
+            ],
+          ),
           const SizedBox(height: RdSpace.s3),
           Row(
             children: <Widget>[
