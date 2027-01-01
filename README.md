@@ -163,7 +163,9 @@ filament, slice and print. The parts lie as they should be printed, without supp
 | `scoreboard-round-buttons.3mf` | Both round buttons, top face down | 22 min, 6 g |
 | `scoreboard-bar.3mf` | Bar, top face down | 23 min, 9 g |
 
-They use Bambu's stock H2D presets with four wall loops, which makes the screw posts solid. For another
+They use Bambu's stock H2D presets with four wall loops, which makes the screw posts solid. The back plate
+prints its first layer with one wall, without gap fill and at 50 mm/s: with the stock settings the nozzle runs
+empty between the dots of the grille, and the first layer starts with a hole in one corner. For another
 printer, the same parts are in `hardware/case/out` as STL files, and `scoreboard_assembly.step` is the whole
 thing for CAD.
 

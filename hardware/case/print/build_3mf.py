@@ -30,12 +30,17 @@ BONE, ORANGE, BLACK = "#E9E4D8", "#FF6A3D", "#1C1C1B"      # only how the parts 
 NOZZLES = ["--extruder-nozzle-count", "1,1", "--extruder-nozzle-volume-type", "Standard,Standard"]
 
 STRONG = {"wall_loops": "4"}        # posts and bosses print solid, which is what the M3 screws bite into
+# The dots of the grille, for the first layer of the back plate. With four walls around each, the slicer fills what
+# is left between them with hundreds of specks, each with a retraction. The nozzle runs empty on the way, and the
+# large fill after it starts with 5 mm of filament missing: two plates failed in that corner. One wall on the
+# first layer and no specks leave a fill without hops, and it goes down at the speed of the walls.
+DOTS = {"only_one_wall_first_layer": "1", "filter_out_gap_fill": "2", "initial_layer_infill_speed": "50"}
 JOBS = [
     dict(file="scoreboard-body.3mf", plate="Body", process="0.20mm Standard @BBL H2D", colour=BONE,
          parts=[("body.stl", "Body", 1)], changes=dict(STRONG)),
     dict(file="scoreboard-back-plate.3mf", plate="Back plate", process="0.20mm Standard @BBL H2D", colour=BONE,
          # 7 + 8 solid layers of 0.2 mm make the 3 mm plate solid right through
-         parts=[("back_cover.stl", "Back plate", 1)], changes=dict(STRONG, bottom_shell_layers="7", top_shell_layers="8")),
+         parts=[("back_cover.stl", "Back plate", 1)], changes=dict(STRONG, **DOTS, bottom_shell_layers="7", top_shell_layers="8")),
     dict(file="scoreboard-round-buttons.3mf", plate="Round buttons", process="0.16mm Standard @BBL H2D", colour=ORANGE,
          parts=[("round_button_x2.stl", "Round button", 2)], changes=dict(STRONG)),
     dict(file="scoreboard-bar.3mf", plate="Bar", process="0.16mm Standard @BBL H2D", colour=BLACK,
@@ -43,7 +48,7 @@ JOBS = [
     # the test pieces print with the settings of the part they stand for, so the fit is the same
     dict(file="scoreboard-test-back-plate.3mf", plate="Test pieces for the back plate", process="0.20mm Standard @BBL H2D", colour=BONE,
          parts=[("fit_test_usb_socket.stl", "USB socket", 1), ("fit_test_esp32_c6_pocket.stl", "ESP32-C6 pocket", 1), ("fit_test_keyhole.stl", "Wall screw", 1)],
-         changes=dict(STRONG, bottom_shell_layers="7", top_shell_layers="8")),
+         changes=dict(STRONG, **DOTS, bottom_shell_layers="7", top_shell_layers="8")),
     dict(file="scoreboard-test-body.3mf", plate="Test pieces for the body", process="0.20mm Standard @BBL H2D", colour=BONE,
          parts=[("fit_test_button_corner.stl", "Switch and button", 1), ("fit_test_tripod_insert.stl", "Tripod insert", 1), ("fit_test_ribs_and_feet.stl", "Ribs and feet", 1)],
          changes=dict(STRONG)),
@@ -92,8 +97,9 @@ def build(job, presets, work):
     machine, filament = presets.full("machine", PRINTER), presets.full("filament", FILAMENT)
     process = presets.full("process", job["process"])
     for k, v in job["changes"].items():
-        assert isinstance(process.get(k), str), k
-        process[k] = v
+        assert k in process or k in presets.defaults, k
+        old = process.get(k, presets.defaults.get(k))
+        process[k] = [v] * len(old) if isinstance(old, list) else v      # some settings have one value per nozzle
     process["different_settings_to_system"] = [";".join(sorted(job["changes"])), "", ""]
     for name, cfg in (("machine", machine), ("process", process), ("filament", filament)):
         json.dump(cfg, open(os.path.join(d, name + ".json"), "w"), indent=1)
@@ -181,6 +187,28 @@ def over_nothing(gcode, limit=MAX_OVER_NOTHING):
     return found
 
 
+def starved(g):
+    """How many hops with next to nothing laid down come right before a long piece of the first layer, at worst.
+    Each one costs a little filament, and after hundreds the nozzle is empty. The plates that failed had 401."""
+    runs, x = [0.0], 0
+    layer = g.split("; CHANGE_LAYER")[1]
+    for line in layer.split("\n"):
+        m = re.match(r"G[123] (?:([XY][^;]*) )?E([-.\d]+)", line)
+        if not m:
+            continue
+        e = float(m.group(2))
+        if m.group(1) and e > 0:
+            runs[-1] += e
+        elif not m.group(1) and e > 0.1:
+            runs.append(0.0)
+    worst = empty = 0
+    for laid in runs:
+        if laid >= 8:
+            worst = max(worst, empty)
+        empty = max(0, empty + 1 - laid / 0.25)
+    return round(worst)
+
+
 def check(job, path, full, work, defaults):
     """Open the finished file in Bambu Studio again, compare its settings with the presets, and slice it."""
     info = {}
@@ -233,7 +261,7 @@ def check(job, path, full, work, defaults):
                 layers=int(re.search(r"; total layer number: (\d+)", g).group(1)),
                 gcode=dict(printer_model=gc("printer_model"), layer_height=gc("layer_height"), curr_bed_type=gc("curr_bed_type"), enable_support=gc("enable_support"),
                            printable_height=gc("printable_height"), **{k: gc(k) for k in job["changes"]}),
-                h2d_start="===== machine: H2D" in g, over_nothing=over_nothing(g))
+                h2d_start="===== machine: H2D" in g, over_nothing=over_nothing(g), starved=starved(g))
     return info
 
 
@@ -252,7 +280,7 @@ if __name__ == "__main__":
         good = (info["ok"] and not info["wrong"] and info["printer"] == PRINTER and info["process"] == job["process"] and info["filament"] == FILAMENT
                 and info["bed"] == BED and info["changed"][0] == ";".join(sorted(job["changes"])) and info["support_used"] == "false" and info["outside"] == "false"
                 and info["objects"] == sum(n for _, _, n in job["parts"]) and info["h2d_start"] and g.get("printer_model") == "Bambu Lab H2D"
-                and all(g.get(k) == v for k, v in job["changes"].items()) and not info["warnings"] and not info["over_nothing"])
+                and all(set((g.get(k) or "").split(",")) == {v} for k, v in job["changes"].items()) and info["starved"] < 15 and not info["warnings"] and not info["over_nothing"])
         bad += not good
         t = info.get("seconds") or 0
         print("%-40s %s" % (job["file"], "ok" if good else "PROBLEM"))
