@@ -9,11 +9,12 @@
 //
 // Arduino IDE: board "ESP32C6 Dev Module", USB CDC On Boot "Enabled", Flash Size 4MB,
 // Zigbee Mode "Zigbee ZCZR (coordinator/router)", Partition Scheme "Zigbee ZCZR 4MB with spiffs".
+// The esp32 boards package has to be 3.3.13 or newer.
 //
 // To let a button in: the scoreboard's menu, the app, or a short press of BOOT here. Holding BOOT for
 // ten seconds forgets the network and every button. Without a Zigbee button the wires can still be
 // tried, over USB: l, b or r plays a press of the left button, the bar or the right one, L, B or R a
-// long one. j lets a button in, ? lists them.
+// long one. j lets a button in, ? lists them and says why the board last started.
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -26,6 +27,11 @@
 
 #ifndef ZIGBEE_MODE_ZCZR
 #error "Set Tools > Zigbee Mode to Zigbee ZCZR (coordinator/router)"
+#endif
+// Before 3.3.13 the ESP32-C6 never answers on the wires: its I2C clock stays off when another board asks
+// (arduino-esp32 pull request 12952).
+#if ESP_ARDUINO_VERSION < ESP_ARDUINO_VERSION_VAL(3, 3, 13)
+#error "Update the esp32 boards package to 3.3.13 or newer"
 #endif
 
 // found in the built image by tools/pack_firmware.py, and printed when the board starts
@@ -62,6 +68,17 @@ void onRead() {
   uint8_t d[ZBL_READ];
   { Locked l; buttons.answer(d, joinSeconds(), millis()); }
   Wire.write(d, sizeof d);
+}
+// It does not start while a wire is low, and the scoreboard may be talking to the button board just then.
+bool wired = false;
+void startWires(uint32_t now) {
+  static uint32_t next = 0;
+  if (wired || (int32_t)(now - next) < 0) return;
+  next = now + 200;
+  wired = Wire.begin((uint8_t)ZBL_ADDR, PIN_SDA, PIN_SCL, 50000);
+  // The two resistors pull the wires up, not this chip.
+  gpio_pullup_dis((gpio_num_t)PIN_SDA);
+  gpio_pullup_dis((gpio_num_t)PIN_SCL);
 }
 
 // ------------------------------------------------------------------ asking a button to send its presses here
@@ -233,6 +250,16 @@ void bootButton(uint32_t now) {
   if (!down && since) { if (!done && now - since > 30 && now - since < 2000) letIn(joinSeconds() ? 0 : JOIN_S); since = 0; }
 }
 
+// Why the board last started. A button that is awake just then loses it, and is silent for minutes.
+const char *lastStart() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "power";
+    case ESP_RST_BROWNOUT: return "low voltage";
+    case ESP_RST_PANIC: case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: return "a crash";
+    default: return "a restart";
+  }
+}
+
 void serialKeys() {
   while (Serial.available()) {
     char c = (char)Serial.read();
@@ -244,7 +271,8 @@ void serialKeys() {
     } else if (c == 'j') letIn(JOIN_S);
     else if (c == '?') {
       Locked l;
-      Serial.printf("%s network %s, %d buttons\n", FW_TAG, networkUp ? "up" : "down", buttons.count());
+      Serial.printf("%s network %s, wires %s, %d buttons, started %lu s ago by %s\n", FW_TAG, networkUp ? "up" : "down",
+                    wired ? "ready" : "held low", buttons.count(), (unsigned long)(millis() / 1000), lastStart());
       for (int i = 0; i < buttons.count(); i++) Serial.printf("  %d: 0x%04x\n", i + 1, buttons.address(i));
     }
   }
@@ -273,17 +301,14 @@ void setup() {
 
   Wire.onReceive(onWrite);
   Wire.onRequest(onRead);
-  Wire.begin((uint8_t)ZBL_ADDR, PIN_SDA, PIN_SCL, 50000);
-  // The driver board's clock pin must not be pulled up when it starts, so only that board pulls the
-  // two wires up, and only once it runs.
-  gpio_pullup_dis((gpio_num_t)PIN_SDA);
-  gpio_pullup_dis((gpio_num_t)PIN_SCL);
+  startWires(millis());
 
   xTaskCreate(zigbeeTask, "zigbee", 8192, nullptr, 5, nullptr);
 }
 
 void loop() {
   uint32_t now = millis();
+  startWires(now);
   int join, gone;
   { Locked l; join = buttons.wantJoin(); gone = buttons.wantForget(); }
   if (join >= 0) letIn((uint8_t)join);

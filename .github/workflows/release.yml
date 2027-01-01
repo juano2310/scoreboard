@@ -37,7 +37,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  ESP32_CORE: "3.3.7"
+  ESP32_CORE: "3.3.13"   # the Zigbee board needs 3.3.13 or newer, see firmware/zigbee/zigbee.ino
   # the libraries, at the commits the firmware was last built and checked against
   LIB_HUB75: "mrcodetastic/ESP32-HUB75-MatrixPanel-DMA 188c77b00aeb6f70a3398eb20d8a1b3c006ff9bb"
   LIB_GFX: "adafruit/Adafruit-GFX-Library b64896f02d55c56e97f10842d90bf1584d2f235e"

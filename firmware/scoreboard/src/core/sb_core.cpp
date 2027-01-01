@@ -69,7 +69,7 @@ uint8_t tossing, tossTeam, tossServes; int tossTurn; uint32_t tossAt;   // the c
 uint32_t luck;                       // stirred by the moment of every press
 uint8_t sndQ[8]; int sndN;
 int noteKind, noteValue;                // see sb_note
-uint8_t wireless, wantsButton;          // see sb_set_wireless
+uint8_t wireless; int8_t wantsButton;   // see sb_set_wireless
 
 // The screen saver. Its settings are not part of a game, so they are saved apart from it.
 struct { uint8_t which, wait, units; } saverSet;
@@ -85,8 +85,9 @@ int skyTemp, skyHigh, skyLow, skyCode;
 
 enum { M_NEXT, M_GAME, M_SPORT, M_OPT0, M_OPT1, M_SWAP, M_COLORS, M_BRIGHT, M_SAVER, M_ADD, M_EXIT };
 enum { A_NEW, A_TOSS, A_COUNT };     // what GAME in the menu can do
-uint8_t menu;                        // 0 game, 1 menu, 2 choosing a sport, 3 choosing one of the A_
-uint8_t mItems[12]; int mCount, mItem, mSport, mGame;
+uint8_t menu;                        // 0 game, 1 menu, 2 choosing a sport, 3 one of the A_, 4 what a new button is
+uint8_t mItems[12]; int mCount, mItem, mSport, mGame, mButton;
+const char *const BUTTON[3] = {"LEFT", "BAR", "RIGHT"};
 
 // ------------------------------------------------------------------ small helpers
 const Sport &sp() { return SPORTS[g.sport]; }
@@ -372,6 +373,11 @@ void menuTap(int id) {
     if (mGame == A_NEW) newGame(); else tossCoin();
     return;
   }
+  if (menu == 4) {                                     // which of the three a new button will be
+    if (id == SB_BAR) { wantsButton = (int8_t)(1 + mButton); menu = 0; }
+    else mButton = (mButton + (id == SB_LEFT ? 2 : 1)) % 3;
+    snd(SB_SND_TICK); return;
+  }
   if (id == SB_LEFT) { mItem = (mItem + mCount - 1) % mCount; snd(SB_SND_TICK); return; }
   if (id == SB_RIGHT) { mItem = (mItem + 1) % mCount; snd(SB_SND_TICK); return; }
   const Sport &S = sp();
@@ -388,7 +394,7 @@ void menuTap(int id) {
     case M_COLORS: g.colors = (uint8_t)((g.colors + 1) % SET_COUNT); snd(SB_SND_TICK); touch(); break;
     case M_BRIGHT: g.bright = (uint8_t)((g.bright + 1) % 4); snd(SB_SND_TICK); touch(); break;
     case M_SAVER: sb_set_saver((saverSet.which + 1) % saver::COUNT); snd(SB_SND_TICK); break;
-    case M_ADD: wantsButton = 1; menu = 0; snd(SB_SND_TICK); break;
+    case M_ADD: menu = 4; mButton = wireless ? wireless - 1 : SB_LEFT; snd(SB_SND_TICK); break;
     default: menu = 0; snd(SB_SND_TICK); break;
   }
 }
@@ -693,6 +699,8 @@ void gameChoice(int x, int y, const char *s, int which) {
   if (on) for (int i = 0; i < 3; i++) rect(x - 5 + i, y + i, 1, 5 - 2 * i, ACCENT);   // a pointer
 }
 
+const uint8_t *buttonInk(int id) { return id == SB_BAR ? BONE : teamColor(teamAt(id == SB_LEFT ? 0 : 1)); }
+
 void drawMenu() {
   text(0, 17, "<", DIM, false); text(60, 17, ">", DIM, false);
   if (menu == 2) {
@@ -700,6 +708,7 @@ void drawMenu() {
     head("SPORT", n); lines(SPORTS[mSport].l1, SPORTS[mSport].l2, BONE, 2);
     return;
   }
+  if (menu == 4) { head("ADD", "BUTTON"); lines(BUTTON[mButton], 0, buttonInk(mButton), 2); return; }
   const Sport &S = sp();
   switch (mItems[mItem]) {
     case M_NEXT:
@@ -769,17 +778,17 @@ void drawNote() {
     return;
   }
   if (noteKind == SB_NOTE_JOIN) {
-    textC(32, 3, "ADD A BUTTON", SKY, false);
-    int v = noteValue > 99 ? 99 : noteValue;
+    int id = (noteValue >> 8) - 1, v = noteValue & 255;
+    if (v > 99) v = 99;
+    textC(32, 3, id == SB_LEFT ? "ADD LEFT" : id == SB_BAR ? "ADD BAR" : id == SB_RIGHT ? "ADD RIGHT" : "ADD A BUTTON", SKY, false);
     if (v > 9) seg(24, 14, MED_W, MED_H, MED_T, SEG[v / 10], BONE);
     seg(v > 9 ? 33 : 29, 14, MED_W, MED_H, MED_T, SEG[v % 10], BONE);
     return;
   }
   if (noteKind == SB_NOTE_ADDED) {
-    static const char *const WHICH[3] = {"LEFT", "BAR", "RIGHT"};
-    int w = noteValue > 2 ? 1 : noteValue;
+    int id = noteValue > SB_RIGHT ? SB_BAR : noteValue;
     textC(32, 3, "BUTTON ADDED", SKY, false);
-    textC(32, 15, WHICH[w], w == 1 ? BONE : teamColor(teamAt(w == 0 ? 0 : 1)), false);
+    textC(32, 15, BUTTON[id], buttonInk(id), false);
     return;
   }
   textC(32, 3, "UPDATING", SKY, false);
@@ -881,9 +890,10 @@ void idle(uint32_t dt) {
   if (idleMs >= wait) { idleMs = 0; showSaver(); }
 }
 
-// Every press comes by here first: 1 if it only ends the screen saver.
-int wakes() {
+// Every press comes by here first: 1 if it only ends the screen saver, or the wait for a wireless button.
+int ends(int id) {
   idleMs = 0;
+  if (noteKind == SB_NOTE_JOIN && id == SB_BAR && !hushMs) { wantsButton = -1; hushMs = WAKE_MS; snd(SB_SND_TICK); return 1; }
   if (!saverOn) return hushMs > 0;
   saverOn = false; hushMs = WAKE_MS; snd(SB_SND_TICK);
   return 1;
@@ -925,7 +935,7 @@ void sb_button(int id, int down, uint32_t now) {
   if (id < 0 || id > 2) return;
   nowMs = now; stir(now);
   Btn &b = btn[id];
-  if (down && !b.down) { b.down = 1; b.t0 = now; b.fired = (uint8_t)wakes(); }
+  if (down && !b.down) { b.down = 1; b.t0 = now; b.fired = (uint8_t)ends(id); }
   else if (!down && b.down) { b.down = 0; if (!b.fired) onTap(id, b.t0); }
 }
 
@@ -1009,20 +1019,21 @@ int sb_get(int what) {
   return 0;
 }
 
-void sb_tap(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; stir(now); if (!wakes()) onTap(id, now); } }
+void sb_tap(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; stir(now); if (!ends(id)) onTap(id, now); } }
 void sb_presses(int id, int n, uint32_t now) {
   if (id < 0 || id > 2) return;
   nowMs = now; stir(now);
-  if (wakes()) return;
+  if (ends(id)) return;
   settle(); before.once = false;
   if (n > 1 && !menu && doubles(id)) { if (id == SB_BAR) showSaver(); else takePoint(teamOf(id)); return; }
   for (int i = 0; i < n; i++) if (menu) menuTap(id); else pressed(id);
 }
-void sb_hold(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; stir(now); if (!wakes()) onHold(id); } }
+void sb_hold(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; stir(now); if (!ends(id)) onHold(id); } }
 
 const char *sb_button_label(int id) {
   bool bar = id == SB_BAR;
   if (id < 0 || id > 2) return "";
+  if (bar && noteKind == SB_NOTE_JOIN) return "Cancel";
   if (saverOn) return "Wake up";
   if (menu) return bar ? "Choose" : id == SB_LEFT ? "Previous" : "Next";
   if (tossing) return "Go on";
@@ -1116,7 +1127,7 @@ void sb_note(int what, int value) {
   noteValue = value < 0 ? 0 : what == SB_NOTE_UPDATE && value > 100 ? 100 : value;
 }
 
-void sb_set_wireless(int on) { wireless = on ? 1 : 0; }
+void sb_set_wireless(int offer) { wireless = offer < 0 || offer > 1 + SB_RIGHT ? 1 : (uint8_t)offer; }
 int sb_wants_button(void) { int v = wantsButton; wantsButton = 0; return v; }
 
 int sb_pack(uint8_t *out, int cap) {

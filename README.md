@@ -15,9 +15,9 @@ By [Risso Design](https://rissodesign.com/).
 | Part | State |
 |---|---|
 | Rules core, 35 sports | Written, and its rule checks pass on a PC |
-| Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.7) and is released by GitHub Actions. Runs on the driver board and lights the LED panel (December 2026). **The buttons are not yet tested** |
+| Firmware for the ESP32-S3 | Compiles (arduino-esp32 3.3.13) and is released by GitHub Actions. Runs on the driver board and lights the LED panel (December 2026). **The wired buttons are not yet tested** |
 | App (Flutter) | Written: live display, the three buttons, sports, settings and firmware updates over Bluetooth. **Not yet tried on the board** |
-| Wireless buttons | Firmware for an ESP32-C6 with Zigbee, written for Sonoff SNZB-01 buttons. Its tests pass on a PC, and it starts and makes its network on the board. The scoreboard cannot hear it without [two resistors](#the-two-resistors). **Not yet tried with them, or with a button** |
+| Wireless buttons | Work: an ESP32-C6 with Zigbee and two Sonoff SNZB-01P buttons score on the board, also after a restart (January 2027). It needs [two resistors](#the-two-resistors). **Not yet tried: a third button for the bar, and a night switched off** |
 | Screen savers | Written, and tested on a PC. **Not yet tried on the board, and neither is its Wi-Fi** |
 | Web site | Built. A 3D scoreboard made from the CAD parts, its display lit by the rules core running as WebAssembly |
 | Case | Modelled and checked for collisions in CAD, both ways up. A first body was printed in December 2026: its square side ribs sagged, so the ribs now have 45 degree sides. **The new body is not yet printed** |
@@ -211,7 +211,7 @@ them by hand with the power off:
 | SDA (GPIO46, pin 20 of the ESP32-C6) | 3V3 |
 
 One pair serves both boards. Solder it to the header pins of the ESP32-C6, or to those of J1 or J2 if
-there is no ESP32-C6. A pair on both does no harm. The value is calculated, not yet tried.
+there is no ESP32-C6. A pair on both does no harm. 2.2 kΩ on the ESP32-C6 is tried and works.
 
 **To flash the driver board over USB, unplug its 4-pin cable first.** GPIO46 has to be low for it to go into
 flashing mode, and the resistor holds it high. Updates from the app work with the cable in.
@@ -274,10 +274,11 @@ the whole Zigbee network, so no hub and no Wi-Fi is needed.
    wires can go straight from the driver board to the ESP32-C6. Button board v2 has no headers: solder the
    ESP32-C6 to its four spare pads.
 4. Strap it into the back plate, as below.
-5. On the scoreboard, hold the bar for the menu and choose ADD BUTTON, or use the app. The display counts
-   down from 60.
+5. On the scoreboard, hold the bar for the menu and choose ADD BUTTON. Choose LEFT, BAR or RIGHT with the side
+   buttons and press the bar. The display counts down from 60, and the bar stops it. The app can also let a button in.
 6. Hold the reset button of the Zigbee button for 5 seconds until its light flashes. On a Sonoff SNZB-01
    it is under the back cover. The display says which button it is now.
+   To give a button that was added before another part, choose the part the same way and then just press it.
 
 ![The pocket on the inside of the back plate, and which of the two to use](docs/img/zigbee-pocket.png)
 
@@ -293,8 +294,8 @@ board: it is open at the top.
 
 `scoreboard-test-back-plate.3mf` tries your board before the whole plate is printed.
 
-The first one is the left button, the second the right one, the third the bar. The app changes that, shows
-the batteries and removes buttons.
+The menu offers the first part that is still free: left, then right, then the bar. Buttons the app lets in get
+theirs in that order. The app also changes the part, shows the batteries and removes buttons.
 
 | On the Zigbee button | On the scoreboard |
 |---|---|
@@ -302,13 +303,20 @@ the batteries and removes buttons.
 | Two quick presses | The same two: takes a point off that side, or starts the screen saver |
 | Long press, about 2 seconds | A hold: takes the last score back, or opens the menu |
 
+**A button that does nothing** has most likely lost the ESP32-C6. That happens when it is pressed while the
+scoreboard is off, or when the scoreboard is switched off within two minutes after the button joined or came back. It is still
+paired: leave the scoreboard on and it comes back by itself. Until then its presses are not sent, and pressing
+it more does not help. Measured on a Sonoff SNZB-01P: it searches for a minute, pauses for one, searches for
+another, and then pauses for five. Whether later pauses are longer is not known.
+
 The light on the ESP32-C6 is red without a network, blinks blue while a button can join, and flashes white
 for a press. Its BOOT button also lets a button in. Holding BOOT for ten seconds forgets every button.
 Without a Zigbee button the wires can be tried over USB, with the 3V3 wire off: send `l`, `b` or `r` for a
-press and `L`, `B` or `R` for a hold.
+press and `L`, `B` or `R` for a hold. `?` lists the buttons and says why the board last started.
 
 To build it in the Arduino IDE: board "ESP32C6 Dev Module", USB CDC On Boot: Enabled, Flash Size: 4MB,
 Zigbee Mode: Zigbee ZCZR (coordinator/router), Partition Scheme: Zigbee ZCZR 4MB with spiffs.
+It needs version 3.3.13 or newer of the esp32 boards package: with an older one the scoreboard never hears the board.
 
 ## Firmware
 

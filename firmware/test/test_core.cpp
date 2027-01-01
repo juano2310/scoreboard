@@ -386,15 +386,41 @@ static void remote() {
   for (int on = 0; on < 2; on++) {
     start("Table tennis"); sb_set_wireless(on); hold(SB_BAR);
     for (int i = 0; i < 8; i++) tap(SB_RIGHT);             // game, sport, best of, points, sides, colours, bright, saver, then this
-    tap(SB_BAR); EQ(G(SB_G_MENU), 0); EQ(sb_wants_button(), on); EQ(sb_wants_button(), 0);
+    tap(SB_BAR); EQ(G(SB_G_MENU), on ? 4 : 0); EQ(sb_wants_button(), 0);
   }
+  // it asks which of the three the new one will be, and offers the one that is free
+  static const int THREE[3] = {SB_LEFT, SB_BAR, SB_RIGHT};
+  for (int offer : THREE) for (int steps = -3; steps <= 3; steps++) {
+    start("Table tennis"); sb_set_wireless(1 + offer); hold(SB_BAR); taps(SB_RIGHT, 8); tap(SB_BAR);
+    CHECK(!strcmp(sb_button_label(SB_BAR), "Choose"));
+    taps(steps < 0 ? SB_LEFT : SB_RIGHT, steps < 0 ? -steps : steps); EQ(sb_wants_button(), 0);
+    tap(SB_BAR); EQ(G(SB_G_MENU), 0); EQ(sb_wants_button(), 1 + (offer + steps + 3) % 3); EQ(sb_wants_button(), 0);
+    EQ(G(SB_G_PTS_L), 0); EQ(G(SB_G_PTS_R), 0);
+  }
+  hold(SB_BAR); taps(SB_RIGHT, 8); tap(SB_BAR); EQ(G(SB_G_MENU), 4); hold(SB_BAR); EQ(G(SB_G_MENU), 0); EQ(sb_wants_button(), 0);   // changed their mind
   sb_set_wireless(0);
+
+  // the bar stops the countdown, however it is pressed and whoever started it, and does nothing else
+  for (int how = 0; how < 5; how++) {
+    start("Basketball"); tap(SB_LEFT); run(3000); int points = G(SB_G_PTS_L);
+    sb_note(SB_NOTE_JOIN, 30 | (how & 1 ? (SB_LEFT + 1) << 8 : 0)); run(100); CHECK(!strcmp(sb_button_label(SB_BAR), "Cancel")); EQ(sb_wants_button(), 0);
+    if (how == 0) press(SB_BAR); else if (how == 1) hold(SB_BAR); else if (how == 2) sb_tap(SB_BAR, T); else if (how == 3) sb_hold(SB_BAR, T); else { press(SB_BAR); run(60); press(SB_BAR); }
+    EQ(sb_wants_button(), -1); EQ(sb_wants_button(), 0); sb_note(SB_NOTE_NONE, 0); run(2000);
+    EQ(G(SB_G_MENU), 0); EQ(G(SB_G_RUNNING), 0); EQ(sb_saver_on(), 0); EQ(G(SB_G_PTS_L), points); EQ(sb_wants_button(), 0);
+    tap(SB_BAR); EQ(G(SB_G_RUNNING), 1);                   // and then it is the bar again
+  }
+  // the press that starts the countdown does not stop it, even when it is a slow one
+  start("Table tennis"); sb_set_wireless(1); hold(SB_BAR); taps(SB_RIGHT, 8); tap(SB_BAR);
+  sb_button(SB_BAR, 1, T); run(500); sb_button(SB_BAR, 0, T); EQ(sb_wants_button(), 1); sb_note(SB_NOTE_JOIN, 60 | 1 << 8); run(1000); EQ(sb_wants_button(), 0);
+  press(SB_BAR); EQ(sb_wants_button(), -1); sb_note(SB_NOTE_NONE, 0); sb_set_wireless(0); run(1000);
 
   // the things that cover the game
   start("Tennis"); tap(SB_LEFT); std::vector<uint8_t> game = pack();
   sb_note(SB_NOTE_CODE, 42); sb_tick(T); std::vector<uint8_t> code = pack(); CHECK(samePicture(code)); CHECK(code != game);
   sb_note(SB_NOTE_UPDATE, 250); sb_tick(T); CHECK(samePicture(pack()));
-  sb_note(SB_NOTE_JOIN, 9); sb_tick(T); CHECK(samePicture(pack())); sb_note(SB_NOTE_ADDED, 2); sb_tick(T); CHECK(samePicture(pack()));
+  sb_note(SB_NOTE_JOIN, 9); sb_tick(T); CHECK(samePicture(pack())); std::vector<uint8_t> any = pack();
+  for (int id : THREE) { sb_note(SB_NOTE_JOIN, 9 | (id + 1) << 8); sb_tick(T); CHECK(samePicture(pack())); CHECK(pack() != any); }
+  sb_note(SB_NOTE_ADDED, 2); sb_tick(T); CHECK(samePicture(pack()));
   sb_note(SB_NOTE_NONE, 0); sb_tick(T); CHECK(pack() == game);
 }
 
@@ -522,6 +548,8 @@ static void pictures(const char *d) {
   static const char *const ITEM[] = {"best-of", "points", "sides", "colors", "bright", "saver", "button", "exit"};
   sb_set_wireless(1); start("Table tennis"); hold(SB_BAR); tap(SB_RIGHT);
   for (const char *i : ITEM) { tap(SB_RIGHT); settle(); dump(d, (std::string("menu-") + i).c_str()); }
+  tap(SB_LEFT); tap(SB_BAR);
+  for (const char *i : {"left", "bar", "right"}) { settle(); dump(d, (std::string("add-") + i).c_str()); tap(SB_RIGHT); }
   sb_set_wireless(0);
   static const char *const FULL[] = {"Badminton", "Soccer", "Basketball", "Pool", "Chess clock", "American football", "Ice hockey", "Padel"};
   for (const char *s : FULL) {                             // the last option of each, one step on
@@ -536,7 +564,7 @@ static void pictures(const char *d) {
   for (int s = 0; s < sb_color_sets(); s++) { sb_set_colors(s); settle(); dump(d, ("menu-colors-" + std::to_string(s + 1)).c_str()); }
   start("Badminton"); taps(SB_LEFT, 21); endBreak(); taps(SB_LEFT, 21); settle(); dump(d, "win");
   sb_note(SB_NOTE_CODE, 280417); settle(); dump(d, "pairing"); sb_note(SB_NOTE_UPDATE, 64); settle(); dump(d, "update");
-  sb_note(SB_NOTE_JOIN, 47); settle(); dump(d, "join"); sb_note(SB_NOTE_ADDED, 0); settle(); dump(d, "added");
+  sb_note(SB_NOTE_JOIN, 47); settle(); dump(d, "join"); sb_note(SB_NOTE_JOIN, 47 | (SB_RIGHT + 1) << 8); settle(); dump(d, "join-right"); sb_note(SB_NOTE_ADDED, 0); settle(); dump(d, "added");
 }
 
 static void put(const std::string &p, const void *d, size_t n) {
