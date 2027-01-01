@@ -214,8 +214,10 @@ class RdSection extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(RdSpace.s5, RdSpace.s6, RdSpace.s5, 10),
           child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              Expanded(child: RdLabel(text)),
+              Flexible(child: RdLabel(text)),
+              if (end != null) const SizedBox(width: RdSpace.s3),
               if (end != null) Flexible(child: RdLabel(end)),
             ],
           ),

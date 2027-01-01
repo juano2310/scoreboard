@@ -6,7 +6,9 @@ import '../theme/rd_theme.dart';
 import '../widgets/firmware_section.dart';
 import '../widgets/rd_widgets.dart';
 import '../widgets/saver_section.dart';
+import '../widgets/sport_bar.dart';
 import '../widgets/wireless_section.dart';
+import 'sports_screen.dart';
 
 /// What the scoreboard's own menu has, the firmware, and the connection.
 class SettingsScreen extends StatelessWidget {
@@ -60,7 +62,12 @@ class SettingsScreen extends StatelessWidget {
           children: <Widget>[
             const RdHeadline('Settings.'),
             if (error != null) RdAlert(error, onTap: controller.clearError),
-            RdSection('Game', trailing: controller.sport?.name),
+            const RdSection('Game'),
+            SportBar(
+              controller: controller,
+              onTap: free ? () => openPage(context, SportsScreen(controller: controller)) : null,
+            ),
+            const Hairline(),
             for (int k = 0; k < status.options.length; k++)
               RdChoice(
                 name: _plain(status.options[k].name),

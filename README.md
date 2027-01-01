@@ -347,9 +347,9 @@ the [clock and the weather](#the-screen-saver).
 
 | Screen | What it does |
 |---|---|
-| Remote | Shows the display lamp by lamp, with the three buttons under it. Tap to score, hold to undo. Each button says what it does at that moment |
-| Sports | All the sports the scoreboard knows. The list comes from the scoreboard, so new firmware brings new sports without a new app |
-| Settings | The sport's options, swap sides, end the period, new game, brightness and colours, the screen saver with its Wi-Fi, and the wireless buttons |
+| Remote | Shows the display lamp by lamp, with the three buttons under it. Tap to score, hold to undo. Each button says what it does at that moment. CHANGE, beside the sport, goes to another one |
+| Sports | Every sport as a drawing of its court, table or dial, with what was played lately on top. A tap picks one and shows its rules, and START puts it on the scoreboard. The list comes from the scoreboard, so new firmware brings new sports without a new app. Until [`court.dart`](app/lib/widgets/court.dart) has a drawing for it, a new one gets the mark of the scoreboard |
+| Settings | The sport and its options, swap sides, end the period, new game, brightness and colours, the screen saver with its Wi-Fi, and the wireless buttons |
 | Firmware | Installs the latest release over Bluetooth |
 
 The first time a phone connects, the scoreboard shows six digits to type in. One phone can be connected

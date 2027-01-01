@@ -1,10 +1,16 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scoreboard/app.dart';
 import 'package:scoreboard/board_controller.dart';
 import 'package:scoreboard/screens/settings_screen.dart';
+import 'package:scoreboard/screens/sports_screen.dart';
+import 'package:scoreboard/services/board_ble.dart';
+import 'package:scoreboard/theme/rd_theme.dart';
+import 'package:scoreboard/widgets/rd_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_board.dart';
@@ -27,6 +33,21 @@ Future<BoardController> open(WidgetTester tester, FakeRadio radio, {Size size = 
   return controller;
 }
 
+/// The fonts of the app. The one the tests have otherwise is about twice as wide.
+Future<void> loadFonts() async {
+  for (final MapEntry<String, List<String>> family in const <String, List<String>>{
+    RdText.sans: <String>['Archivo-Regular', 'Archivo-Medium', 'Archivo-SemiBold'],
+    RdText.expanded: <String>['ArchivoExpanded-Regular', 'ArchivoExpanded-Medium', 'ArchivoExpanded-Bold'],
+    RdText.monoFamily: <String>['JetBrainsMono-Regular', 'JetBrainsMono-Medium'],
+  }.entries) {
+    final FontLoader loader = FontLoader(family.key);
+    for (final String file in family.value) {
+      loader.addFont(Future<ByteData>.value(ByteData.sublistView(File('assets/fonts/$file.ttf').readAsBytesSync())));
+    }
+    await loader.load();
+  }
+}
+
 /// Lets everything that was started come to its end. The end of a subscription is announced outside the
 /// clock of the test, so the test has to step out of it for a moment: pumping alone would wait forever.
 Future<void> settle(WidgetTester tester) async {
@@ -38,6 +59,8 @@ Future<void> settle(WidgetTester tester) async {
 
 Future<void> link(WidgetTester tester) async {
   await tester.tap(find.text('FIND MY SCOREBOARD'));
+  await settle(tester);
+  await tester.ensureVisible(find.text('Scoreboard'));
   await settle(tester);
   await tester.tap(find.text('Scoreboard'));
   await settle(tester);
@@ -96,18 +119,121 @@ void main() {
     await settle(tester);
     await tester.ensureVisible(find.text('Badminton'));
     await settle(tester);
+    expect(find.textContaining('This ends the game'), findsNothing);
     await tester.tap(find.text('Badminton'));
     await settle(tester);
-    expect(find.text('Start Badminton?'), findsOneWidget);
-    await tester.tap(find.text('CANCEL'));
-    await settle(tester);
-    expect(board.commands, isEmpty);
-    await tester.tap(find.text('Badminton'));
-    await settle(tester);
-    await tester.tap(find.text('START'));
+    expect(find.text('This ends the game and its score.'), findsOneWidget);
+    expect(find.textContaining('Rally scoring to 21'), findsOneWidget);
+    expect(board.commands, isEmpty); // a tap only picks it
+    await tester.tap(find.text('START BADMINTON'));
     await settle(tester);
     expect(board.commands, <String>['S 1']);
     expect(find.byKey(const ValueKey<String>('bar')), findsOneWidget);
+  });
+
+  testWidgets('warns of nothing when there is no score to lose', (WidgetTester tester) async {
+    final FakeBoard board = FakeBoard();
+    board.state = <String, Object?>{...board.state, 'live': 0};
+    await open(tester, FakeRadio(<FakeBoard>[board]));
+    await link(tester);
+    await tester.tap(find.text('CHANGE'));
+    await settle(tester);
+    await tester.tap(find.text('Badminton'));
+    await settle(tester);
+    expect(find.text('START BADMINTON'), findsOneWidget);
+    expect(find.textContaining('This ends the game'), findsNothing);
+  });
+
+  testWidgets('every sport can be picked, on every size of screen', (WidgetTester tester) async {
+    await tester.runAsync(loadFonts);
+    for (final Size size in const <Size>[Size(320, 568), Size(400, 860), Size(860, 400), Size(1280, 800)]) {
+      final FakeBoard board = FakeBoard();
+      final BoardController controller = await open(tester, FakeRadio(<FakeBoard>[board]), size: size);
+      await link(tester);
+      await tester.tap(find.byKey(const ValueKey<String>('sport')));
+      await settle(tester);
+      expect(controller.sports.length, greaterThan(30));
+      for (final Sport sport in controller.sports) {
+        final Finder tile = find.byWidgetPredicate((Widget w) => w is SportTile && w.sport.index == sport.index);
+        await tester.ensureVisible(tile);
+        await tester.pumpAndSettle();
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+        expect(tester.widget<SportTile>(tile).picked, isTrue, reason: '${sport.name} at $size');
+        expect(tester.widget<SportStage>(find.byType(SportStage)).sport.name, sport.name);
+        // what opened did not cover it
+        final Rect at = tester.getRect(tile);
+        final Rect stage = tester.getRect(find.byType(SportStage));
+        expect(at.overlaps(stage), isFalse, reason: '${sport.name} at $size: $at, covered by $stage');
+      }
+      unawaited(controller.disconnect());
+      await settle(tester);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('very large letters fit: the rules then scroll', (WidgetTester tester) async {
+    await tester.runAsync(loadFonts);
+    await open(tester, FakeRadio(<FakeBoard>[FakeBoard()]), size: const Size(360, 640));
+    await link(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey<String>('sport')));
+    await settle(tester);
+    await tester.ensureVisible(find.text('Rugby'));
+    await tester.tap(find.text('Rugby'));
+    await settle(tester);
+    expect(tester.getRect(find.text('START RUGBY')).bottom, lessThan(640));
+  });
+
+  testWidgets('the tabs go to their group and follow the page', (WidgetTester tester) async {
+    await open(tester, FakeRadio(<FakeBoard>[FakeBoard()]));
+    await link(tester);
+    await tester.tap(find.byKey(const ValueKey<String>('sport')));
+    await settle(tester);
+    Color tab(String name) => tester.widget<RdLabel>(find.widgetWithText(RdLabel, name).first).color;
+    expect(tab('RACKET AND NET'), RdColors.text);
+    await tester.tap(find.text('GOALS AND CLOCKS').first);
+    await settle(tester);
+    expect(tab('GOALS AND CLOCKS'), RdColors.text);
+    expect(tab('RACKET AND NET'), RdColors.muted);
+    expect(tester.getTopLeft(find.text('Soccer')).dy, inInclusiveRange(100, 400));
+    await tester.fling(find.text('Soccer'), const Offset(0, 900), 3000);
+    await settle(tester);
+    expect(tab('RACKET AND NET'), RdColors.text);
+  });
+
+  testWidgets('offers again what was played before, chosen here or on the scoreboard', (WidgetTester tester) async {
+    final FakeBoard board = FakeBoard();
+    final BoardController controller = await open(tester, FakeRadio(<FakeBoard>[board]));
+    await link(tester);
+    expect(controller.playedLately, isEmpty); // only what is on now
+    board.change(<String, Object?>{'sport': 7});
+    await settle(tester);
+    board.change(<String, Object?>{'sport': 30});
+    await settle(tester);
+    expect(<String>[for (final Sport s in controller.playedLately) s.name], <String>['Tennis', 'Basketball']);
+    expect((await SharedPreferences.getInstance()).getStringList('sports.played'), <String>['Darts', 'Tennis', 'Basketball']);
+    await tester.tap(find.byKey(const ValueKey<String>('sport')));
+    await settle(tester);
+    expect(find.text('PLAYED LATELY'), findsOneWidget);
+    board.commands.clear();
+    await tester.tap(find.text('Tennis').first);
+    await settle(tester);
+    await tester.tap(find.text('START TENNIS'));
+    await settle(tester);
+    expect(board.commands, <String>['S 7']);
+  });
+
+  testWidgets('the sport can be changed from the settings too', (WidgetTester tester) async {
+    await open(tester, FakeRadio(<FakeBoard>[FakeBoard()]));
+    await link(tester);
+    await tester.tap(find.text('SETTINGS'));
+    await settle(tester);
+    await tester.tap(find.text('CHANGE'));
+    await settle(tester);
+    expect(find.text('What are you playing?'), findsOneWidget);
   });
 
   testWidgets('shows every colour set on a narrow phone', (WidgetTester tester) async {
