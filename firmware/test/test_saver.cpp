@@ -50,10 +50,10 @@ static void starts() {
   rest(4 * MIN + 50000); EQ(sb_saver_on(), 0); run(15000); EQ(sb_saver_on(), 1); CHECK(picture() != game);
 
   // a press ends it and does nothing else, whichever button it is and however long
-  // (0 and 1 are the buttons on the board, the rest what the sketch makes of a wireless one: press, double, long)
-  for (int which : {saver("Mix"), saver("Screen off")}) for (int id = 0; id < 3; id++) for (int way = 0; way < 5; way++) {
+  // (0 and 1 are the buttons on the board, the rest the app and a wireless one: press, double, hold, long)
+  for (int which : {saver("Mix"), saver("Screen off")}) for (int id = 0; id < 3; id++) for (int way = 0; way < 6; way++) {
     sb_set_saver(which); sb_show_saver(); run(1000); EQ(sb_saver_on(), 1); CHECK(picture() != game);
-    if (way == 0) tap(id); else if (way == 1) hold(id); else if (way == 2) sb_tap(id, T); else if (way == 3) sb_presses(id, 2, T); else sb_hold(id, T);
+    if (way == 0) tap(id); else if (way == 1) hold(id); else if (way == 2) sb_tap(id, T); else if (way == 3) sb_presses(id, 2, T); else if (way == 4) sb_hold(id, T); else sb_long_press(id, T);
     run(20);
     EQ(sb_saver_on(), 0); EQ(G(SB_G_PTS_L) + G(SB_G_PTS_R), 0); EQ(G(SB_G_MENU), 0); CHECK(picture() == game);
     run(600);                                          // from then on the buttons play again

@@ -44,7 +44,10 @@ int sb_get(int what);
 // ---- for a remote control: the same actions as the buttons, with the length of the press left out
 void sb_tap(int id, uint32_t now_ms);
 void sb_hold(int id, uint32_t now_ms);
-void sb_presses(int id, int n, uint32_t now_ms);      // from a button that counts by itself: 1, or 2 quick ones
+// From a wireless button, which tells these apart by itself: 1 press or 2 quick ones, and a long one. They do
+// the same as on the board, but any press starts a new game when one is over, and a long one of a side button always does.
+void sb_presses(int id, int n, uint32_t now_ms);
+void sb_long_press(int id, uint32_t now_ms);
 const char *sb_button_label(int id);                  // what a short press does right now, "" for nothing
 int sb_next_period(void);                             // 1 if there was a period to end
 int sb_can_next_period(void);

@@ -299,9 +299,13 @@ theirs in that order. The app also changes the part, shows the batteries and rem
 
 | On the Zigbee button | On the scoreboard |
 |---|---|
-| One press | The same press. It counts about half a second later: a Sonoff button waits to see if a second one follows |
+| One press | The same press. It counts about half a second later: a Sonoff button waits to see if a second one follows. **When the game is over, a press of any wireless button starts a new one** |
 | Two quick presses | The same two: takes a point off that side, or starts the screen saver |
-| Long press, about 2 seconds | A hold: takes the last score back, or opens the menu |
+| Long press, about 2 seconds | **Left, right: starts a new game, at any moment.** Bar: opens the menu |
+
+Holding left or right on the scoreboard itself, or in the app, still takes the last score back. It also brings back a
+game that a wireless button ended by mistake, with its clock. In the first second after the end one press does not start a
+new game: a press from just before the end arrives after it.
 
 **A button that does nothing** has most likely lost the ESP32-C6. That happens when it is pressed while the
 scoreboard is off, or when the scoreboard is switched off within two minutes after the button joined or came back. It is still

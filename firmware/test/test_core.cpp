@@ -401,10 +401,10 @@ static void remote() {
   sb_set_wireless(0);
 
   // the bar stops the countdown, however it is pressed and whoever started it, and does nothing else
-  for (int how = 0; how < 5; how++) {
+  for (int how = 0; how < 6; how++) {
     start("Basketball"); tap(SB_LEFT); run(3000); int points = G(SB_G_PTS_L);
     sb_note(SB_NOTE_JOIN, 30 | (how & 1 ? (SB_LEFT + 1) << 8 : 0)); run(100); CHECK(!strcmp(sb_button_label(SB_BAR), "Cancel")); EQ(sb_wants_button(), 0);
-    if (how == 0) press(SB_BAR); else if (how == 1) hold(SB_BAR); else if (how == 2) sb_tap(SB_BAR, T); else if (how == 3) sb_hold(SB_BAR, T); else { press(SB_BAR); run(60); press(SB_BAR); }
+    if (how == 0) press(SB_BAR); else if (how == 1) hold(SB_BAR); else if (how == 2) sb_tap(SB_BAR, T); else if (how == 3) sb_hold(SB_BAR, T); else if (how == 4) sb_long_press(SB_BAR, T); else { press(SB_BAR); run(60); press(SB_BAR); }
     EQ(sb_wants_button(), -1); EQ(sb_wants_button(), 0); sb_note(SB_NOTE_NONE, 0); run(2000);
     EQ(G(SB_G_MENU), 0); EQ(G(SB_G_RUNNING), 0); EQ(sb_saver_on(), 0); EQ(G(SB_G_PTS_L), points); EQ(sb_wants_button(), 0);
     tap(SB_BAR); EQ(G(SB_G_RUNNING), 1);                   // and then it is the bar again
@@ -518,6 +518,49 @@ static void twoPresses() {
   CHECK(same > 300); CHECK(less > 100);
 }
 
+// A wireless button starts a new game: any press when one is over, and a long one of a side button always.
+static void wirelessNewGame() {
+  auto fresh = [] { return G(SB_G_OVER) == 0 && G(SB_G_PTS_L) + G(SB_G_PTS_R) + G(SB_G_SETS_L) + G(SB_G_SETS_R) + G(SB_G_GAMES_L) + G(SB_G_GAMES_R) == 0; };
+  auto win = [] { start("Table tennis"); for (int i = 0; i < 3; i++) { taps(SB_LEFT, 11); if (i < 2) endBreak(); } EQ(G(SB_G_OVER), 1); };
+  for (int id : {SB_LEFT, SB_BAR, SB_RIGHT}) {
+    win(); run(1000); sb_presses(id, 1, T); CHECK(fresh()); run(1000); CHECK(fresh());
+    hold(SB_LEFT); EQ(G(SB_G_OVER), 1); EQ(G(SB_G_SETS_L), 3);          // holding on the board brings the old one back
+    win(); run(1000); tap(id); EQ(G(SB_G_OVER), id != SB_BAR);          // on the board only the bar does it
+  }
+  // a press that was made before the end comes after it: the winner stays to be seen
+  start("Table tennis"); for (int i = 0; i < 3; i++) { taps(SB_LEFT, i < 2 ? 11 : 10); if (i < 2) endBreak(); }
+  sb_presses(SB_LEFT, 1, T); EQ(G(SB_G_OVER), 1); sb_presses(SB_RIGHT, 1, T); run(900); sb_presses(SB_LEFT, 1, T); EQ(G(SB_G_OVER), 1); EQ(G(SB_G_SETS_L), 3);
+  run(200); sb_presses(SB_LEFT, 1, T); CHECK(fresh()); sb_presses(SB_LEFT, 1, T); EQ(G(SB_G_PTS_L), 1);      // and then it scores again
+  start("Chess clock"); sb_presses(SB_RIGHT, 1, T); EQ(G(SB_G_TURN), 0); while (!G(SB_G_OVER)) run(100);
+  EQ(G(SB_G_WINNER), 1); run(500); sb_presses(SB_LEFT, 1, T); EQ(G(SB_G_OVER), 1); run(1000); sb_presses(SB_LEFT, 1, T); CHECK(fresh()); EQ(G(SB_G_TURN), -1); CHECK(G(SB_G_CHESS_L_S) > 0);
+  // two quick ones still take the winning point off. Where they never take a point off they start one game, and score nothing
+  win(); run(2000); sb_presses(SB_RIGHT, 2, T); EQ(G(SB_G_OVER), 1); sb_presses(SB_LEFT, 2, T); EQ(G(SB_G_OVER), 0); EQ(G(SB_G_PTS_L), 10);
+  start("Basketball"); sb_presses(SB_LEFT, 1, T); run(2000); for (int i = 0; i < 4; i++) cmd({'N'});
+  EQ(G(SB_G_OVER), 1); run(1100); sb_presses(SB_LEFT, 2, T); CHECK(fresh()); run(2000); CHECK(fresh());
+
+  // in every sport, a long press at any moment is a new game, and holding on the board brings the old one back
+  for (int i = 0; i < sb_sport_count(); i++) for (int id : {SB_LEFT, SB_RIGHT}) {
+    start(sb_sport_name(i)); std::vector<uint8_t> empty = saved();
+    sb_presses(SB_LEFT, 1, T); run(1700); sb_presses(SB_RIGHT, 1, T); run(1700); sb_presses(SB_BAR, 1, T); run(3000);
+    std::vector<uint8_t> before = saved(); CHECK(before != empty);
+    sb_long_press(id, T); CHECK(saved() == empty); EQ(G(SB_G_RUNNING), 0); run(2000); CHECK(saved() == empty);
+    sb_hold(SB_LEFT, T); if (saved() != before) printf("  not back as it was: %s\n", sb_sport_name(i)); CHECK(saved() == before);
+  }
+  start("Table tennis"); taps(SB_LEFT, 11); EQ(G(SB_G_SET_BREAK), 1); sb_long_press(SB_RIGHT, T); CHECK(fresh()); EQ(G(SB_G_SET_BREAK), 0);
+  start("Basketball"); sb_presses(SB_LEFT, 1, T); sb_long_press(SB_LEFT, T); run(2000); CHECK(fresh());     // the score that was being chosen goes too
+  start("Table tennis"); tap(SB_LEFT); press(SB_LEFT); sb_long_press(SB_LEFT, T); run(1000); CHECK(fresh());  // and the press that waits for a second one
+  win(); sb_long_press(SB_LEFT, T); CHECK(fresh());
+
+  // the bar opens the menu and leaves it. In the menu the side buttons only move, however long
+  start("Table tennis"); taps(SB_LEFT, 2); sb_long_press(SB_BAR, T); EQ(G(SB_G_MENU), 1); sb_long_press(SB_LEFT, T); EQ(G(SB_G_MENU), 1); EQ(G(SB_G_PTS_L), 2);
+  sb_long_press(SB_BAR, T); EQ(G(SB_G_MENU), 0); EQ(G(SB_G_PTS_L), 2);
+  win(); run(1100); sb_long_press(SB_BAR, T); EQ(G(SB_G_MENU), 1); sb_presses(SB_RIGHT, 1, T); EQ(G(SB_G_MENU), 1); EQ(G(SB_G_OVER), 1);
+  // the remote in the app is like the board
+  start("Table tennis"); taps(SB_LEFT, 2); cmd({'H', 0}); EQ(G(SB_G_PTS_L), 1);
+  win(); run(1100); cmd({'T', 0}); EQ(G(SB_G_OVER), 1);
+  sb_long_press(-1, T); sb_long_press(3, T); sb_presses(3, 1, T); EQ(G(SB_G_OVER), 1);
+}
+
 // ---------------------------------------------------------------- pictures
 static void dump(const char *dir, const char *name) {
   std::string p = std::string(dir) + "/" + name + ".rgb";
@@ -588,7 +631,7 @@ int main(int argc, char **argv) {
   if (argc > 2 && !strcmp(argv[1], "--app")) { samples(argv[2]); return 0; }
   if (argc > 1) { pictures(argv[1]); return 0; }
   tableTennis(); undoAndSwap(); badminton(); volleyball(); pickleball(); tennis(); soccer(); basketball();
-  chess(); baseball(); menuAndSave(); gameChoices(); coinToss(); everySportDraws(); menuPictures(); packing(); remote(); twoPresses();
+  chess(); baseball(); menuAndSave(); gameChoices(); coinToss(); everySportDraws(); menuPictures(); packing(); remote(); twoPresses(); wirelessNewGame();
   printf("%d sports, %d checks, %d failed\n", sb_sport_count(), checks, fails);
   return fails ? 1 : 0;
 }

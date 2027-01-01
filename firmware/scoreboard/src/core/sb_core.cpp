@@ -11,6 +11,7 @@ namespace {
 
 const uint32_t DOUBLE_MS = 350;      // a second press that begins this soon after the first makes it a double, see onTap
 const uint32_t HOLD_MS = 650;        // a press this long is a hold
+const uint32_t LATE_MS = 1000;       // a wireless press comes late: one this soon after the end was made before it
 const uint32_t CHOOSE_MS = 1500;     // the value chooser commits after this long without a press
 const uint32_t SET_BREAK_MS = 5000;  // a finished set stays on screen this long
 const uint32_t CARD_MS = 1500;       // the sport's name after choosing it
@@ -57,10 +58,12 @@ const int SET_COUNT = (int)(sizeof(SETS) / sizeof(SETS[0]));
 Game g;
 Game undoBuf[UNDO_N];
 int undoN;
-int8_t undoBy[UNDO_N];               // the team that scored in each step, or -1
+const int NEW_GAME = -2;
+int8_t undoBy[UNDO_N];               // the team that scored in each step, NEW_GAME, or -1
 uint32_t pushes;                     // how many steps there have been
 
 uint32_t nowMs, lastMs, changes;
+uint32_t openAt;                     // the last tick at which the game was not over
 struct Btn { uint8_t down, fired; uint32_t t0; } btn[3];
 int8_t pend[2];
 uint32_t pendT[2];
@@ -134,11 +137,12 @@ void undo() {
   if (!undoN) { snd(SB_SND_TICK); return; }
   Game c; copyGame(c, g);
   copyGame(g, undoBuf[--undoN]);
+  bool other = undoBy[undoN] == NEW_GAME;              // the game before this one comes back, with its clock
   // settings are not part of the game: keep them as they are now
   g.opt[0] = c.opt[0]; g.opt[1] = c.opt[1]; g.swap = c.swap; g.colors = c.colors; g.bright = c.bright;
   for (int i = 0; i < NP; i++) g.p[i] = c.p[i];
   // time does not run backwards, unless the undo crosses a period change
-  if (sp().kind == K_TIMED && g.period == c.period && !c.over) { g.clock = c.clock; g.running = c.running; g.periodEnd = c.periodEnd; }
+  if (sp().kind == K_TIMED && g.period == c.period && !c.over && !other) { g.clock = c.clock; g.running = c.running; g.periodEnd = c.periodEnd; }
   pend[0] = pend[1] = -1; breakUntil = 0;
   if (g.setBreak) breakUntil = nowMs + SET_BREAK_MS;
   snd(SB_SND_UNDO); touch();
@@ -330,7 +334,7 @@ void setOption(int k, int i) {
   touch();
 }
 
-void newGame() { pushUndo(); applyOptions(); resetGame(); snd(SB_SND_SET); touch(); }
+void newGame() { pushUndo(NEW_GAME); applyOptions(); resetGame(); snd(SB_SND_SET); touch(); }
 
 void selectSport(int i) {
   if (i < 0 || i >= SPORT_COUNT) return;
@@ -925,7 +929,7 @@ void sb_init(void) {
   uint8_t *b = (uint8_t *)&g;
   for (unsigned i = 0; i < sizeof(Game); i++) b[i] = 0;
   g.ver = GAME_VER; g.bright = 2;
-  undoN = 0; sndN = 0; menu = 0; noteKind = 0; wantsButton = 0; nowMs = lastMs = 0; changes = 0; cardUntil = 0;
+  undoN = 0; sndN = 0; menu = 0; noteKind = 0; wantsButton = 0; nowMs = lastMs = openAt = 0; changes = 0; cardUntil = 0;
   saverSet = {saver::MIX, 1, 0}; saverOn = false; idleMs = hushMs = 0; waitId = -1; before.once = false; online = hasTime = hasSky = false;
   for (int i = 0; i < 3; i++) { btn[i].down = 0; btn[i].fired = 0; btn[i].t0 = 0; }
   applyOptions(); resetGame(); render();
@@ -949,6 +953,7 @@ void sb_tick(uint32_t now) {
   uint32_t was = changes;
   advance(dt);
   if (before.changes == was) before.changes = changes;       // what time does is no reason to forget the first press
+  if (!g.over) openAt = now;
   idle(dt);
   render();
 }
@@ -1026,7 +1031,14 @@ void sb_presses(int id, int n, uint32_t now) {
   if (ends(id)) return;
   settle(); before.once = false;
   if (n > 1 && !menu && doubles(id)) { if (id == SB_BAR) showSaver(); else takePoint(teamOf(id)); return; }
+  if (g.over && !menu && !cardUntil && !tossing) { if (now - openAt > LATE_MS) newGame(); return; }
   for (int i = 0; i < n; i++) if (menu) menuTap(id); else pressed(id);
+}
+void sb_long_press(int id, uint32_t now) {
+  if (id == SB_BAR || menu) { sb_hold(id, now); return; }
+  if (id < 0 || id > 2) return;
+  nowMs = now; stir(now);
+  if (!ends(id)) { settle(); newGame(); }
 }
 void sb_hold(int id, uint32_t now) { if (id >= 0 && id <= 2) { nowMs = now; stir(now); if (!ends(id)) onHold(id); } }
 
