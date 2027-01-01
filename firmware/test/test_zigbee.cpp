@@ -112,7 +112,7 @@ static bool spoiled(uint8_t *d, int n) { if (noise && rand() % 100 < noise) { d[
 static void both() {
   TwoWire w;
   w.written = [](uint8_t a, uint8_t *d, int n) { if (a != ZBL_ADDR || !plugged || !spoiled(d, n)) return false; board.run(d, n); return true; };
-  w.read_ = [](uint8_t a, uint8_t *d, int n) { if (a != ZBL_ADDR || !plugged) return 0; board.answer(d, (uint8_t)(shut > clk ? (shut - clk + 999) / 1000 : 0), clk); return spoiled(d, n) ? n : 0; };
+  w.read_ = [](uint8_t a, uint8_t *d, int n) { if (a != ZBL_ADDR || !plugged || n != ZBL_READ) return 0; board.answer(d, (uint8_t)(shut > clk ? (shut - clk + 999) / 1000 : 0), clk); return spoiled(d, n) ? n : 0; };
   auto run = [&](uint32_t ms) {
     for (uint32_t t = 0; t < ms; t += 10) {
       clk += 10; wireless::poll(clk);
@@ -147,9 +147,62 @@ static void both() {
     wireless::setRole(5, 0); wireless::forget(9); run(300); EQ(board.count(), 2);
     plugged = false; run(3000); CHECK(!wireless::found()); CHECK(js().empty());
     plugged = true; run(9000); CHECK(wireless::found()); EQ(wireless::added(clk), -1);     // it looks every 2 s. The old ones are not news
+
+    // what the next one will be, chosen beforehand. This one was forgotten and gets its old place back, the first
+    EQ(wireless::freeRole(), ZBL_RIGHT); EQ(wireless::joinRole(), -1);
+    wireless::letIn(60, ZBL_BAR); run(900); EQ(wireless::joinRole(), ZBL_BAR); CHECK(wireless::joinSeconds() > 50);
+    EQ(board.joined(A, 1, true), 0); run(1200); EQ(wireless::added(clk), ZBL_BAR); EQ(wireless::joinRole(), -1);
+    CHECK(js().find("[[1,-1,\"3F2A\"],[0,-1,\"0202\"],[1,-1,\"0303\"]]") != std::string::npos);
+    wireless::letIn(0); run(3500); EQ(wireless::joinSeconds(), 0); EQ(wireless::freeRole(), ZBL_RIGHT);
+    // one that is known already only has to be pressed. That press does nothing else, and nobody else gets in
+    while (wireless::next(role, press)) {}
+    wireless::letIn(60, ZBL_RIGHT); run(900); CHECK(board.pressed(1, ZBL_SINGLE, 77, clk)); run(1500);
+    CHECK(!wireless::next(role, press)); EQ(wireless::added(clk), ZBL_RIGHT); EQ(wireless::joinSeconds(), 0); EQ(wireless::joinRole(), -1);
+    EQ(wireless::freeRole(), ZBL_LEFT);                   // all three are taken
+    CHECK(board.pressed(1, ZBL_SINGLE, 78, clk)); run(600); CHECK(wireless::next(role, press)); EQ(role, ZBL_RIGHT); CHECK(!wireless::next(role, press));
+    // nobody came, or it was stopped: the choice is over, and a press is a press
+    for (int stop = 0; stop < 2; stop++) {
+      wireless::letIn(stop ? 60 : 3, ZBL_LEFT); run(900); EQ(wireless::joinRole(), ZBL_LEFT);
+      if (stop) wireless::letIn(0);
+      run(4000); EQ(wireless::joinRole(), -1); EQ(wireless::joinSeconds(), 0);
+      CHECK(board.pressed(1, ZBL_LONG, (uint8_t)(80 + stop), clk)); run(600); CHECK(wireless::next(role, press)); EQ(role, ZBL_RIGHT); EQ(press, ZBL_LONG);
+    }
+    // the app lets one in without a choice: the press of another one still scores
+    wireless::letIn(60); run(900); CHECK(board.pressed(1, ZBL_SINGLE, 90, clk)); run(600); CHECK(wireless::next(role, press)); EQ(role, ZBL_RIGHT);
   }
   noise = 0; board.clear(); for (uint8_t i = 0; i < 6; i++) { uint8_t id[8] = {i, 255}; board.joined(id, i, true); board.battery(i, 100); }
   run(1500); CHECK(js().size() > 60 && js().size() < 160);
+}
+
+// The ESP32-C6 as it was measured: what is not read stays in its buffer and comes before the next answer, and a
+// read of more than it has fails and leaves the last byte behind. Now and then it is too busy to answer at all.
+static std::vector<uint8_t> kept; static int busy;
+static void outOfStep() {
+  TwoWire w;
+  w.written = [](uint8_t a, uint8_t *d, int n) { if (a != ZBL_ADDR) return false; board.run(d, n); return true; };
+  w.read_ = [](uint8_t a, uint8_t *d, int n) {
+    if (a != ZBL_ADDR) return 0;
+    uint8_t b[ZBL_READ]; board.answer(b, (uint8_t)(shut > clk ? (shut - clk + 999) / 1000 : 0), clk);
+    for (uint8_t v : b) if (kept.size() < 32) kept.push_back(v);
+    if (busy && rand() % 1000 < busy) { kept.erase(kept.begin(), kept.begin() + rand() % 9 % (int)kept.size()); return 0; }   // given up on halfway
+    if ((int)kept.size() < n) { kept.assign(1, b[ZBL_READ - 1]); return 0; }
+    for (int i = 0; i < n; i++) d[i] = kept[(size_t)i];
+    kept.erase(kept.begin(), kept.begin() + n); return n; };
+  auto run = [&](uint32_t ms) {
+    for (uint32_t t = 0; t < ms; t += 10) { clk += 10; wireless::poll(clk); int j = board.wantJoin(); if (j >= 0) shut = clk + (uint32_t)j * 1000; }
+  };
+  uint8_t role, press;
+  for (int stuck = 0; stuck <= 24; stuck++) for (busy = 0; busy <= 20; busy += 10) {
+    srand((unsigned)stuck); board.clear(); board.numberFrom(7); clk = 5000; shut = 0; kept.assign((size_t)stuck, 0xBF);
+    wireless::begin(w); run(400); CHECK(wireless::found());                        // put right at once, however much it is
+    wireless::letIn(60, ZBL_RIGHT); run(1500); CHECK(wireless::joinSeconds() > 40);
+    board.joined(A, 1, true); run(1500); EQ(wireless::joinRole(), -1); EQ(wireless::freeRole(), ZBL_LEFT);
+    wireless::letIn(0); run(1500); EQ(wireless::joinSeconds(), 0);
+    int got = 0;
+    for (int i = 0; i < 100; i++) { CHECK(board.pressed(0, ZBL_SINGLE, (uint8_t)i, clk)); run(700); while (wireless::next(role, press)) { got++; EQ(role, ZBL_RIGHT); } }
+    EQ(got, 100);
+  }
+  busy = 0; kept.clear();
 }
 
 // Clock and data: whichever way the cable is wired, and whichever board is on it, it is found.
@@ -190,7 +243,7 @@ static void order() {
 }
 
 int main() {
-  messages(); list(); badBus(); both(); order();
+  messages(); list(); badBus(); both(); outOfStep(); order();
   printf("zigbee: %d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

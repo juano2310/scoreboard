@@ -19,7 +19,7 @@ class SettingsScreen extends StatelessWidget {
       final bool yes = await askFirst(
         context,
         title: 'New game?',
-        text: 'The score goes back to zero. Holding a side button takes that back.',
+        text: 'The score goes back to zero. Holding a side button in the app or on the scoreboard takes that back.',
         yes: 'New game',
       );
       if (!yes || !context.mounted) {

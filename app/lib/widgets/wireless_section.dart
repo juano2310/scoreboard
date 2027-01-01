@@ -50,7 +50,7 @@ class WirelessSection extends StatelessWidget {
           'On a Sonoff SNZB-01 it is under the back cover.';
     } else if (buttons.isEmpty) {
       text = 'Give each player a Zigbee button. One press scores, two quick presses take a point '
-          'off again, and a long press takes the last score back.';
+          'off again, and a long press starts a new game. So does any press when the game is over.';
     } else {
       text = 'Press a button to see which one it is.';
     }

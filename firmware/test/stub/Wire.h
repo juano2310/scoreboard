@@ -6,7 +6,7 @@ struct TwoWire {
   int sda = -1, scl = -1, begins = 0; bool on = false;
   bool begin(int data, int clock, uint32_t) { if (on) return false; on = true; begins++; sda = data; scl = clock; return true; }
   bool end() { on = false; return true; }
-  uint8_t address = 0, out[32], in[32]; int outN = 0, inN = 0, inAt = 0;
+  uint8_t address = 0, out[64], in[64]; int outN = 0, inN = 0, inAt = 0;
   bool (*written)(uint8_t address, uint8_t *d, int n) = nullptr;     // false: nobody answered
   int (*read_)(uint8_t address, uint8_t *d, int n) = nullptr;        // how many bytes came
   void beginTransmission(uint8_t a) { address = a; outN = 0; }

@@ -86,15 +86,15 @@ void pollButtons(uint32_t now) {
   stable = b;
 }
 
-// A wireless button does what the button it stands for does.
+// A wireless button does what the button it stands for does, and can also start a new game: see sb_presses.
 void pollWireless(uint32_t now) {
   wireless::poll(now);
-  sb_set_wireless(wireless::found());
-  if (sb_wants_button()) wireless::letIn(60);
+  sb_set_wireless(wireless::found() ? 1 + wireless::freeRole() : 0);
+  if (int chosen = sb_wants_button()) wireless::letIn(chosen > 0 ? 60 : 0, chosen - 1);
   uint8_t role, press;
   while (wireless::next(role, press)) {
     if (role > SB_RIGHT) continue;
-    if (press == ZBL_LONG) sb_hold(role, now);
+    if (press == ZBL_LONG) sb_long_press(role, now);
     else sb_presses(role, press == ZBL_DOUBLE ? 2 : 1, now);
   }
 }
@@ -146,7 +146,7 @@ void showNotes(uint32_t now) {
   if (done >= 0) sb_note(SB_NOTE_UPDATE, done);
   else if (code >= 0) sb_note(SB_NOTE_CODE, code);
   else if (wireless::added(now) >= 0) sb_note(SB_NOTE_ADDED, wireless::added(now));
-  else if (wireless::joinSeconds() > 0) sb_note(SB_NOTE_JOIN, wireless::joinSeconds());
+  else if (wireless::joinSeconds() > 0) sb_note(SB_NOTE_JOIN, wireless::joinSeconds() | (wireless::joinRole() + 1) << 8);
   else sb_note(SB_NOTE_NONE, 0);
 }
 

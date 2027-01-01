@@ -16,7 +16,11 @@ bool next(uint8_t &role, uint8_t &press);      // the next press, see ZBL_ in zb
 int joinSeconds();                     // how long a new button may still join, 0 = closed
 int added(uint32_t now);               // for a moment after one joined: its role. Otherwise -1
 
-void letIn(int seconds);               // 0 stops
+// 0 stops. The one that joins gets this role, or the first free one. With a role, a press of a button that
+// is already known gives it that role instead, and nobody else is let in.
+void letIn(int seconds, int role = -1);
+int joinRole();                        // the role that waits for a button, or -1
+int freeRole();                        // the first one no button has: left, right, bar. Then left again
 void setRole(int i, int role);
 void forget(int i);
 

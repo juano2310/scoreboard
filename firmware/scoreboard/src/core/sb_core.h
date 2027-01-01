@@ -44,7 +44,10 @@ int sb_get(int what);
 // ---- for a remote control: the same actions as the buttons, with the length of the press left out
 void sb_tap(int id, uint32_t now_ms);
 void sb_hold(int id, uint32_t now_ms);
-void sb_presses(int id, int n, uint32_t now_ms);      // from a button that counts by itself: 1, or 2 quick ones
+// From a wireless button, which tells these apart by itself: 1 press or 2 quick ones, and a long one. They do
+// the same as on the board, but any press starts a new game when one is over, and a long one of a side button always does.
+void sb_presses(int id, int n, uint32_t now_ms);
+void sb_long_press(int id, uint32_t now_ms);
 const char *sb_button_label(int id);                  // what a short press does right now, "" for nothing
 int sb_next_period(void);                             // 1 if there was a period to end
 int sb_can_next_period(void);
@@ -90,13 +93,14 @@ void sb_set_weather(int temp, int high, int low, int code, int day);   // tenths
 
 // ---- something that covers the game for a moment
 enum { SB_NOTE_NONE = 0, SB_NOTE_CODE, SB_NOTE_UPDATE, SB_NOTE_JOIN, SB_NOTE_ADDED };
-// value: the six digits of a pairing code, percent done, seconds a wireless button has left to join, or
-// which of the three buttons the new one is
+// value: the six digits of a pairing code, percent done, seconds a wireless button has left to join (plus
+// 256 * (1 + the button it will be), when that was chosen), or which of the three buttons the new one is
 void sb_note(int what, int value);
 
-// ---- wireless buttons, when a Zigbee board is connected: the menu then has "add button"
-void sb_set_wireless(int on);
-int sb_wants_button(void);                            // 1 once after it was chosen
+// ---- wireless buttons, when a Zigbee board is connected: the menu then has "add button", which asks
+// what the new one will be
+void sb_set_wireless(int offer);                      // 0 without that board, or 1 + the button to offer first
+int sb_wants_button(void);                            // once: 1 + the chosen button, or -1 when the bar stopped the countdown
 
 // The picture made small: number of colours, their R G B, then runs of pixels row by row.
 // One byte a run: high half the colour, low half the length less 1. A low half of 15 means 16 and
