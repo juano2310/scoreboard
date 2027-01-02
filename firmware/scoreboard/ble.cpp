@@ -15,6 +15,7 @@
 //   data     write without reply, paired only   offset(4, low first) then a piece of the firmware
 //   event    notify    {"t":"st"} the status changed: read it   {"t":"sp",...} {"t":"sports","n"}
 //                      {"t":"sv",...} a screen saver  {"t":"net",...} the network, also when it changes
+//                      {"t":"wf",...} a network it sees  {"t":"wfs","n"} that were all, -1: it could not look
 //                      {"t":"ok","of"[,"max"]} {"t":"err","of","msg"} {"t":"ack","n"}
 //   picture  notify    number, part, parts, then a piece of what sb_pack made
 //
@@ -54,11 +55,12 @@ constexpr uint32_t STRANGER_MS = 90000;       // a phone that does not pair may 
 constexpr uint16_t NOBODY = 0xFFFF;
 
 struct Message { uint8_t n; uint8_t b[sizeof(Command::bytes)]; };
+struct News { char json[128]; };              // the longest: a network with a name of 32, all of them quotes
 
 NimBLECharacteristic *event = nullptr, *picture = nullptr;
-QueueHandle_t forGame, forLink;
+QueueHandle_t forGame, forLink, forApp;
 SemaphoreHandle_t lock;                       // guards the three below
-char status[512] = "{}", network[160] = "{}";
+char status[512] = "{}", network[192] = "{}";
 uint8_t packed[SB_PACK_MAX]; int packedLen = 0;
 std::atomic<bool> newStatus{false}, newPicture{false}, newNet{false};
 
@@ -229,10 +231,12 @@ void task(void *) {
     if (code >= 0 && millis() - codeSince > CODE_MS) code = -1;
     if (!updating) {
       uint16_t h = phone;
+      if (!connected()) xQueueReset(forApp);  // it was for a phone that is gone
       if (h == NOBODY) continue;
       if (!paired) { if (millis() - phoneSince > STRANGER_MS) { phoneSince = millis(); NimBLEDevice::getServer()->disconnect(h); } continue; }
       if (newStatus.exchange(false)) send("{\"t\":\"st\"}");
       if (newNet.exchange(false)) sendNet();
+      for (News w; xQueueReceive(forApp, &w, 0) == pdTRUE;) send(w.json);
       if (newPicture.exchange(false)) sendPicture();
       continue;
     }
@@ -271,6 +275,7 @@ void begin() {
   lock = xSemaphoreCreateMutex();
   forGame = xQueueCreate(16, sizeof(Message));
   forLink = xQueueCreate(4, sizeof(Message));
+  forApp = xQueueCreate(SB_SEEN_MAX + 2, sizeof(News));
   NimBLEDevice::init(DEVICE_NAME);
   NimBLEDevice::setMTU(515);                                        // values of 512 bytes, the most there is
   NimBLEDevice::setSecurityAuth(true, true, true);                  // remember the phone, ask for the code, secure connections
@@ -321,6 +326,11 @@ void setNet(const char *json) {
   if (strcmp(network, json) == 0) return;
   strlcpy(network, json, sizeof network);
   newNet = true;
+}
+
+void tell(const char *json) {
+  News w;
+  if (strlcpy(w.json, json, sizeof w.json) < sizeof w.json) xQueueSend(forApp, &w, 0);
 }
 
 void setPicture(const uint8_t *p, int n) {

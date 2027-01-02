@@ -72,6 +72,7 @@ void main() {
     expect((await network).state, NetworkState.works);
     expect((await network).name, 'Corner "Bar"');
     expect((await network).place, 'Lisbon');
+    expect((await network).canLook, isTrue);
     await board.sports(); // asked for again, they are not there twice
     expect(board.savers.toSet(), hasLength(board.savers.length));
 
@@ -79,6 +80,20 @@ void main() {
     expect(await old.sports(), hasLength(35));
     expect(old.savers, isEmpty);
     expect((await old.status()).saver, isNull);
+  });
+
+  test('the networks in reach arrive as the firmware sends them', () async {
+    final FakeBoard fake = FakeBoard();
+    final BoardBle board = BoardBle(fake);
+    final Future<List<SeenNetwork>> look = board.look();
+    await Future<void>.delayed(Duration.zero);
+    expect(fake.commands, <String>['Y 83']);
+    fake.sendSeen();
+    final List<SeenNetwork> seen = await look;
+    expect(<String>[for (final SeenNetwork n in seen) n.name], <String>['Corner "Bar"', 'Guests', 'Office', 'Café']);
+    expect(<NetworkLock>[for (final SeenNetwork n in seen) n.lock],
+        <NetworkLock>[NetworkLock.password, NetworkLock.open, NetworkLock.user, NetworkLock.password]);
+    expect(<int>[for (final SeenNetwork n in seen) n.bars], <int>[4, 3, 2, 1]);
   });
 
   test('screen saver, network and place are sent as the firmware expects them', () async {

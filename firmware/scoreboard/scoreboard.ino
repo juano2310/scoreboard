@@ -153,12 +153,13 @@ void showNotes(uint32_t now) {
 // The app shows this same picture, and names its buttons after the state of the game.
 void tellApp() {
   static uint8_t packed[SB_PACK_MAX];
-  static char json[512], zb[160], network[160];
+  static char json[512], zb[160], network[192], seen[128];
   if (!ble::connected()) return;
   ble::setPicture(packed, sb_pack(packed, sizeof packed));
   wireless::json(zb, sizeof zb);
   if (sb_link_status(json, sizeof json, BOARD_ID, FW_VERSION, buttonsFound, zb)) ble::setStatus(json);
   if (net::json(network, sizeof network)) ble::setNet(network);
+  while (net::news(seen, sizeof seen)) ble::tell(seen);
 }
 
 // The sounds are decided by the core; the driver board's codec is not wired up here yet.

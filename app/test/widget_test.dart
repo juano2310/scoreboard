@@ -10,6 +10,8 @@ import 'package:scoreboard/screens/settings_screen.dart';
 import 'package:scoreboard/screens/sports_screen.dart';
 import 'package:scoreboard/services/board_ble.dart';
 import 'package:scoreboard/theme/rd_theme.dart';
+import 'package:scoreboard/widgets/court.dart';
+import 'package:scoreboard/widgets/network_row.dart';
 import 'package:scoreboard/widgets/rd_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -76,6 +78,7 @@ void main() {
     expect(controller.picture.value, isNotNull);
     expect(find.text('Basketball'), findsOneWidget);
     expect(find.text('Score'), findsNWidgets(2));
+    expect(find.byType(CourtView), findsNothing); // the display is the only picture here
     expect(find.text('Stop'), findsOneWidget);
   });
 
@@ -318,7 +321,134 @@ void main() {
     expect(find.text('SCREEN SAVER'), findsNothing);
   });
 
-  testWidgets('gives the scoreboard a network and a place', (WidgetTester tester) async {
+  /// Opens the page with the network and the place. [name] is the network the scoreboard has.
+  Future<void> openNetwork(WidgetTester tester, FakeBoard board, {String? name, int state = 2}) async {
+    await link(tester);
+    if (name != null) {
+      board.send(<String, Object?>{'t': 'net', 's': state, 'n': name, 'p': 'Lisbon', if (board.canLook) 'l': 1});
+    }
+    await tester.tap(find.text('SETTINGS'));
+    await settle(tester);
+    await tester.tap(find.text('Wi-Fi and place'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  testWidgets('chooses a network from the ones the scoreboard sees', (WidgetTester tester) async {
+    final FakeBoard board = FakeBoard();
+    await open(tester, FakeRadio(<FakeBoard>[board]), size: const Size(400, 3600));
+    await openNetwork(tester, board, name: '', state: 0);
+    expect(board.commands.last, 'Y 83'); // it looks by itself
+    expect(find.textContaining('is looking for networks'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    board.sendSeen();
+    await settle(tester);
+    expect(
+      <String?>[for (final NetworkRow r in tester.widgetList<NetworkRow>(find.byType(NetworkRow))) r.network?.name],
+      <String?>['Corner "Bar"', 'Guests', 'Office', 'Café', null],
+    );
+    expect(find.text('Password'), findsNothing);
+    board.commands.clear();
+
+    await tester.tap(find.text('Café'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField).first, 'short');
+    await tester.tap(find.text('CONNECT'));
+    await settle(tester);
+    expect(find.text('A Wi-Fi password has at least 8 characters.'), findsOneWidget);
+    expect(board.commands, isEmpty);
+    await tester.enterText(find.byType(TextField).first, 'password');
+    await tester.tap(find.text('CONNECT'));
+    await settle(tester);
+    expect(board.commands, <String>['Y 78 5 67 97 102 195 169 112 97 115 115 119 111 114 100']);
+
+    // the wrong password: only that is asked for again
+    board.send(<String, Object?>{'t': 'net', 's': 4, 'n': 'Café', 'p': 'Lisbon', 'l': 1});
+    await settle(tester);
+    expect(find.byType(NetworkRow), findsNothing);
+    expect(find.text('The network did not let the scoreboard in. Check the password.'), findsOneWidget);
+    board.commands.clear();
+    await tester.enterText(find.byType(TextField).first, 'passwort');
+    await tester.tap(find.text('CONNECT'));
+    await settle(tester);
+    expect(board.commands.single, endsWith(' 111 114 116'));
+    board.send(<String, Object?>{'t': 'net', 's': 2, 'n': 'Café', 'p': 'Lisbon', 'l': 1});
+    await settle(tester);
+    expect(find.text('The scoreboard has the time and the weather.'), findsOneWidget);
+    expect(find.text('CONNECT'), findsNothing);
+  });
+
+  testWidgets('an open network, one with a user name, and one that hides its name', (WidgetTester tester) async {
+    final FakeBoard board = FakeBoard();
+    await open(tester, FakeRadio(<FakeBoard>[board]), size: const Size(320, 3600));
+    await openNetwork(tester, board);
+    expect(find.text('Corner "Bar"'), findsOneWidget); // the one it has; nobody asked for others yet
+    expect(board.commands, isNot(contains('Y 83')));
+    await tester.tap(find.text('OTHER NETWORK'));
+    await tester.pump();
+    board.sendSeen();
+    await settle(tester);
+    board.commands.clear();
+    await tester.tap(find.text('Office'));
+    await settle(tester);
+    expect(find.textContaining('asks for a user name too'), findsOneWidget);
+    expect(find.text('CONNECT'), findsNothing);
+    await tester.tap(find.text('Guests'));
+    await settle(tester);
+    expect(find.text('Password'), findsNothing);
+    await tester.tap(find.text('CONNECT'));
+    await settle(tester);
+    expect(board.commands, <String>['Y 78 6 71 117 101 115 116 115']);
+
+    await tester.tap(find.text('OTHER NETWORK'));
+    await tester.pump();
+    board.sendSeen();
+    await settle(tester);
+    board.commands.clear();
+    await tester.tap(find.text('Another network'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField).at(0), 'Hi');
+    await tester.enterText(find.byType(TextField).at(1), '12345678');
+    await tester.tap(find.text('CONNECT'));
+    await settle(tester);
+    expect(board.commands, <String>['Y 78 2 72 105 49 50 51 52 53 54 55 56']);
+  });
+
+  testWidgets('says so when the scoreboard cannot look, and when there is nothing', (WidgetTester tester) async {
+    final FakeBoard board = FakeBoard();
+    await open(tester, FakeRadio(<FakeBoard>[board]), size: const Size(400, 3600));
+    await openNetwork(tester, board, name: '', state: 0);
+    board.send(<String, Object?>{'t': 'wfs', 'n': -1});
+    await settle(tester);
+    expect(find.text('The scoreboard could not look for networks. Try again.'), findsOneWidget);
+    await tester.tap(find.text('LOOK AGAIN'));
+    await tester.pump();
+    board.send(<String, Object?>{'t': 'wfs', 'n': 0});
+    await settle(tester);
+    expect(find.textContaining('sees no network here'), findsOneWidget);
+    await tester.tap(find.text('LOOK AGAIN')); // and this time no answer comes
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 50));
+    await settle(tester);
+    expect(find.text('The list of networks did not arrive. Try again.'), findsOneWidget);
+  });
+
+  testWidgets('with older firmware the network is typed in', (WidgetTester tester) async {
+    final FakeBoard board = FakeBoard(canLook: false);
+    await open(tester, FakeRadio(<FakeBoard>[board]), size: const Size(400, 3600));
+    await openNetwork(tester, board);
+    await settle(tester);
+    expect(board.commands, isNot(contains('Y 83')));
+    expect(find.byType(NetworkRow), findsNothing);
+    board.commands.clear();
+    await tester.enterText(find.byType(TextField).at(0), 'Hi');
+    await tester.enterText(find.byType(TextField).at(1), 'password');
+    await tester.tap(find.text('CONNECT'));
+    await settle(tester);
+    expect(board.commands, <String>['Y 78 2 72 105 112 97 115 115 119 111 114 100']);
+  });
+
+  testWidgets('gives the scoreboard a place, and makes it forget the network', (WidgetTester tester) async {
     final FakeBoard board = FakeBoard();
     await open(tester, FakeRadio(<FakeBoard>[board]), size: const Size(400, 3600));
     await link(tester);
@@ -328,16 +458,7 @@ void main() {
     await tester.tap(find.text('Wi-Fi and place'));
     await settle(tester);
     board.commands.clear();
-    await tester.enterText(find.byType(TextField).at(0), 'Hi');
-    await tester.enterText(find.byType(TextField).at(1), 'pass');
-    await tester.tap(find.text('CONNECT'));
-    await settle(tester);
-    expect(board.commands, <String>['Y 78 2 72 105 112 97 115 115']);
-    board.send(<String, Object?>{'t': 'net', 's': 4, 'n': 'Hi', 'p': 'Lisbon'});
-    await settle(tester);
-    expect(find.text('The network did not let the scoreboard in. Check the password.'), findsOneWidget);
-    board.commands.clear();
-    await tester.enterText(find.byType(TextField).at(2), 'spring');
+    await tester.enterText(find.byType(TextField), 'spring');
     await tester.tap(find.text('SEARCH'));
     await settle(tester);
     await tester.tap(find.text('Missouri, United States'));
@@ -347,8 +468,11 @@ void main() {
     await tester.tap(find.text('FORGET'));
     await settle(tester);
     await tester.tap(find.text('FORGET').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    board.sendSeen();
     await settle(tester);
-    expect(board.commands.last, 'Y 78 0');
+    expect(board.commands.sublist(1), <String>['Y 78 0', 'Y 83']);
   });
 
   testWidgets('updates the firmware and comes back by itself', (WidgetTester tester) async {

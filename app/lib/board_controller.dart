@@ -333,6 +333,15 @@ class BoardController extends ChangeNotifier {
     }
   }
 
+  /// The Wi-Fi networks the scoreboard sees. Throws a [BoardException] when it cannot tell.
+  Future<List<SeenNetwork>> look() async {
+    final BoardBle? board = _board;
+    if (board == null || updating) {
+      throw const BoardException('The scoreboard is busy. Try again.');
+    }
+    return board.look();
+  }
+
   /// Sends something to the game, such as `(BoardBle b) => b.tap(0)`.
   Future<void> play(Future<void> Function(BoardBle board) action) async {
     final BoardBle? board = _board;

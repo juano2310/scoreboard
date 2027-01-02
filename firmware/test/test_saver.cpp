@@ -315,7 +315,7 @@ static void words() {
   for (int i = 0; i < sb_saver_count(); i++) CHECK(sb_link_saver(i, b, sizeof b) > 0 && strlen(sb_saver_name(i)) <= 11);   // the menu has room for 11
   EQ(sb_link_saver(sb_saver_count(), b, sizeof b), 0); EQ(sb_link_saver(-1, b, sizeof b), 0);
   CHECK(!strcmp(sb_saver_name(0), "Mix")); sb_link_saver(0, b, sizeof b); CHECK(!strcmp(b, "{\"t\":\"sv\",\"i\":0,\"n\":\"Mix\"}"));
-  CHECK(sb_link_net(b, sizeof b, 2, "My \"net\"", "Lisbon, Portugal") > 0); CHECK(!strcmp(b, "{\"t\":\"net\",\"s\":2,\"n\":\"My \\\"net\\\"\",\"p\":\"Lisbon, Portugal\"}"));
+  CHECK(sb_link_net(b, sizeof b, 2, "My \"net\"", "Lisbon, Portugal") > 0); CHECK(!strcmp(b, "{\"t\":\"net\",\"s\":2,\"n\":\"My \\\"net\\\"\",\"p\":\"Lisbon, Portugal\",\"l\":1}"));
   CHECK(sb_link_net(b, 160, 2, "\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"", "12345678901234567890123456789012") > 0);   // the longest there can be
   start("Table tennis"); sb_show_saver(); sb_tick(T); char s[512]; sb_link_status(s, sizeof s, "64x32", "1.2.3", 1, ""); CHECK(strstr(s, "\"sv\":[0,1,0,1]"));
 }

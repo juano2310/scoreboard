@@ -2,6 +2,7 @@
 // With a folder as argument it writes *.rgb there instead: raw pictures of typical moments. With
 // --app and a folder it writes the samples the tests of the app read (app/test/samples).
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -561,6 +562,41 @@ static void wirelessNewGame() {
   sb_long_press(-1, T); sb_long_press(3, T); sb_presses(3, 1, T); EQ(G(SB_G_OVER), 1);
 }
 
+// The networks it sees: strongest first, each name once, and no more than fit.
+static void networks() {
+  SbSeen l[SB_SEEN_MAX]; int n = 0; char b[128];
+  auto names = [&] { std::string s; for (int i = 0; i < n; i++) { s += l[i].name; s += ' '; } return s; };
+  n = sb_seen_add(l, n, "b", -60, SB_SEEN_PASSWORD); n = sb_seen_add(l, n, "c", -80, SB_SEEN_OPEN); n = sb_seen_add(l, n, "a", -40, SB_SEEN_USER);
+  CHECK(names() == "a b c ");
+  n = sb_seen_add(l, n, "", -30, SB_SEEN_OPEN); CHECK(names() == "a b c ");                    // it hides its name
+  n = sb_seen_add(l, n, "c", -90, SB_SEEN_OPEN); EQ(n, 3); EQ(l[2].signal, -80);               // a station further away
+  n = sb_seen_add(l, n, "c", -50, SB_SEEN_PASSWORD); CHECK(names() == "a c b "); EQ(l[1].signal, -50); EQ(l[1].lock, SB_SEEN_PASSWORD);
+  n = sb_seen_add(l, n, std::string(33, 'x').c_str(), -10, SB_SEEN_OPEN); EQ(n, 3);              // there is no such network
+  // any order in, the same list out
+  for (uint32_t seed = 1; seed < 200; seed++) {
+    uint32_t r = seed; n = 0; int best[40]; for (int &v : best) v = -200;
+    for (int k = 0; k < 90; k++) {
+      r = r * 1103515245 + 12345; int id = (r >> 16) % 40, s = -30 - (int)((r >> 8) % 65);
+      n = sb_seen_add(l, n, std::to_string(id).c_str(), s, SB_SEEN_PASSWORD); if (s > best[id]) best[id] = s;
+    }
+    int heard = 0; for (int v : best) heard += v > -200;
+    EQ(n, heard < SB_SEEN_MAX ? heard : SB_SEEN_MAX);
+    for (int i = 0; i < n; i++) {
+      EQ(l[i].signal, best[atoi(l[i].name)]); if (i) CHECK(l[i - 1].signal >= l[i].signal);
+      for (int k = 0; k < i; k++) CHECK(strcmp(l[i].name, l[k].name));
+    }
+    for (int id = 0; id < 40; id++) {                  // nobody stronger was left out
+      bool in = false; for (int i = 0; i < n; i++) in = in || atoi(l[i].name) == id;
+      if (!in && best[id] > -200) CHECK(best[id] <= l[n - 1].signal);
+    }
+  }
+  n = sb_seen_add(l, 0, "Corner \"Bar\"", -52, SB_SEEN_PASSWORD); CHECK(sb_link_seen(b, sizeof b, 0, l[0]) > 0);
+  CHECK(!strcmp(b, "{\"t\":\"wf\",\"i\":0,\"n\":\"Corner \\\"Bar\\\"\",\"q\":-52,\"k\":1}"));
+  n = sb_seen_add(l, 0, std::string(32, '"').c_str(), -127, SB_SEEN_USER); CHECK(sb_link_seen(b, sizeof b, 19, l[0]) > 0);    // as long as it gets
+  CHECK(sb_link_seen_end(b, sizeof b, -1) > 0 && !strcmp(b, "{\"t\":\"wfs\",\"n\":-1}"));
+  char w[192]; const std::string q(32, '"'); CHECK(sb_link_net(w, sizeof w, 6, q.c_str(), q.c_str()) > 0); CHECK(has(w, "\"l\":1"));
+}
+
 // ---------------------------------------------------------------- pictures
 static void dump(const char *dir, const char *name) {
   std::string p = std::string(dir) + "/" + name + ".rgb";
@@ -625,13 +661,17 @@ static void samples(const std::string &d) {
   std::string all; char b[256];
   for (int i = 0; i < sb_sport_count(); i++) { all.append(b, (size_t)sb_link_sport(i, b, sizeof b, 253)); all += "\n"; }
   put(d + "/sports.jsonl", all.data(), all.size());
+  SbSeen l[SB_SEEN_MAX]; int n = sb_seen_add(l, 0, "Corner \"Bar\"", -48, SB_SEEN_PASSWORD);
+  n = sb_seen_add(l, n, "Guests", -61, SB_SEEN_OPEN); n = sb_seen_add(l, n, "Office", -70, SB_SEEN_USER); n = sb_seen_add(l, n, "Caf\xc3\xa9", -84, SB_SEEN_PASSWORD);
+  all.clear(); for (int i = 0; i < n; i++) { sb_link_seen(b, sizeof b, i, l[i]); all += b; all += "\n"; }
+  sb_link_seen_end(b, sizeof b, n); all += b; all += "\n"; put(d + "/seen.jsonl", all.data(), all.size());
 }
 
 int main(int argc, char **argv) {
   if (argc > 2 && !strcmp(argv[1], "--app")) { samples(argv[2]); return 0; }
   if (argc > 1) { pictures(argv[1]); return 0; }
   tableTennis(); undoAndSwap(); badminton(); volleyball(); pickleball(); tennis(); soccer(); basketball();
-  chess(); baseball(); menuAndSave(); gameChoices(); coinToss(); everySportDraws(); menuPictures(); packing(); remote(); twoPresses(); wirelessNewGame();
+  chess(); baseball(); menuAndSave(); gameChoices(); coinToss(); everySportDraws(); menuPictures(); packing(); remote(); twoPresses(); wirelessNewGame(); networks();
   printf("%d sports, %d checks, %d failed\n", sb_sport_count(), checks, fails);
   return fails ? 1 : 0;
 }

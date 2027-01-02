@@ -78,8 +78,9 @@ press does nothing else. That goes for the three on the scoreboard and for the w
 Choose one in the menu under SAVER, or in the app. The app also sets how long it waits (1, 5, 10 or 30 minutes),
 12 or 24 hours, and Fahrenheit or Celsius.
 
-**The clock and the weather need Wi-Fi**, the others do not. In the app, open Settings > Wi-Fi and place, type in
-the name and the password of a 2.4 GHz network, and look for your town. Every half hour the scoreboard joins
+**The clock and the weather need Wi-Fi**, the others do not. In the app, open Settings > Wi-Fi and place, choose
+your network, type in its password, and look for your town. The scoreboard itself looks for the networks, so the
+list has the ones it can use, all 2.4 GHz. A hidden one can be typed in. Every half hour the scoreboard joins
 the network for a few seconds, asks [Open-Meteo](https://open-meteo.com/) for both, and switches Wi-Fi off again.
 Only the place is sent there, rounded to about a kilometre. The password goes from the app to the scoreboard over the paired
 Bluetooth link and is stored on the board, not encrypted; nothing reads it back. Weather older than three hours is

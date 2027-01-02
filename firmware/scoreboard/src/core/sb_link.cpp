@@ -2,6 +2,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "sb_core.h"
 
@@ -79,7 +80,33 @@ int sb_link_saver(int i, char *out, int cap) {
 int sb_link_net(char *out, int cap, int state, const char *ssid, const char *place) {
   Out o = {out, cap, 0, true};
   o.add("{\"t\":\"net\",\"s\":%d,\"n\":", state); o.text(ssid);
-  o.add(",\"p\":"); o.text(place); o.add("}");
+  o.add(",\"p\":"); o.text(place); o.add(",\"l\":1}");
+  return o.done();
+}
+
+int sb_seen_add(SbSeen *list, int n, const char *name, int signal, int lock) {
+  if (!name[0] || strlen(name) >= sizeof list[0].name) return n;
+  int at = 0;
+  while (at < n && strcmp(list[at].name, name)) at++;
+  if (at < n && list[at].signal >= signal) return n;   // a nearer station of it is known
+  if (at == n) {
+    if (n == SB_SEEN_MAX) { if (list[n - 1].signal >= signal) return n; at = n - 1; } else n++;
+  }
+  for (; at > 0 && list[at - 1].signal < signal; at--) list[at] = list[at - 1];
+  strcpy(list[at].name, name);
+  list[at].signal = (int8_t)(signal < -127 ? -127 : signal > 0 ? 0 : signal); list[at].lock = (uint8_t)lock;
+  return n;
+}
+
+int sb_link_seen(char *out, int cap, int i, const SbSeen &seen) {
+  Out o = {out, cap, 0, true};
+  o.add("{\"t\":\"wf\",\"i\":%d,\"n\":", i); o.text(seen.name); o.add(",\"q\":%d,\"k\":%d}", seen.signal, seen.lock);
+  return o.done();
+}
+
+int sb_link_seen_end(char *out, int cap, int n) {
+  Out o = {out, cap, 0, true};
+  o.add("{\"t\":\"wfs\",\"n\":%d}", n);
   return o.done();
 }
 

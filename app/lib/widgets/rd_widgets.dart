@@ -315,6 +315,7 @@ class RdField extends StatelessWidget {
     required this.name,
     required this.controller,
     this.secret = false,
+    this.autofocus = false,
     this.action,
     this.onSubmitted,
   });
@@ -324,6 +325,7 @@ class RdField extends StatelessWidget {
 
   /// Shows dots instead of the letters.
   final bool secret;
+  final bool autofocus;
 
   /// Something to tap, at the end of the line with the name.
   final Widget? action;
@@ -346,6 +348,7 @@ class RdField extends StatelessWidget {
             child: TextField(
               controller: controller,
               obscureText: secret,
+              autofocus: autofocus,
               autocorrect: false,
               enableSuggestions: false,
               style: RdText.body,

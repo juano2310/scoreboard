@@ -42,6 +42,11 @@ struct Question {
 std::atomic<bool> done{false};
 bool stale = false;                           // the settings changed while it was asked
 
+// A look around for networks. The task owns it until done is set. Never at the same time as a question.
+struct Look { SbSeen list[SB_SEEN_MAX]; int n; } *look = nullptr;
+bool wantLook = false, looking = false;
+int told = 0;                                 // how many of them the app was told
+
 esp_err_t onHttp(esp_http_client_event_t *e) {
   Question &q = *(Question *)e->user_data;
   if (e->event_id == HTTP_EVENT_ON_HEADER && !strcasecmp(e->header_key, "Date")) {
@@ -111,6 +116,40 @@ void ask(uint32_t now) {
   state = NET_NO_ANSWER; nextAt = now + RETRY_MS;
 }
 
+void lookTask(void *p) {
+  Look &l = *(Look *)p;
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  int n = WiFi.scanNetworks();                // every channel for up to 0.3 s
+  for (int i = 0; i < n; i++) {
+    int lock = SB_SEEN_PASSWORD;
+    switch (WiFi.encryptionType(i)) {
+      case WIFI_AUTH_OPEN: case WIFI_AUTH_OWE: lock = SB_SEEN_OPEN; break;
+      case WIFI_AUTH_ENTERPRISE: case WIFI_AUTH_WPA3_ENT_192: case WIFI_AUTH_WPA3_ENTERPRISE:
+      case WIFI_AUTH_WPA2_WPA3_ENTERPRISE: case WIFI_AUTH_WPA_ENTERPRISE: lock = SB_SEEN_USER; break;
+      default: break;
+    }
+    l.n = sb_seen_add(l.list, l.n, WiFi.SSID(i).c_str(), WiFi.RSSI(i), lock);
+  }
+  if (n < 0) l.n = -1;
+  Serial.printf("[net] looked around: %d, %u free memory\n", n, (unsigned)ESP.getFreeHeap());
+  WiFi.scanDelete();
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  done = true;
+  vTaskDelete(nullptr);
+}
+
+void lookAround() {
+  wantLook = false; told = 0;
+  delete look;
+  look = new (std::nothrow) Look();
+  if (!look) return;                          // the app stops waiting by itself
+  done = false; looking = true;
+  if (xTaskCreatePinnedToCore(lookTask, "look", 8 * 1024, look, 1, nullptr, 0) == pdPASS) return;
+  looking = false; look->n = -1;
+}
+
 void take() {
   Question &q = *asked;
   uint32_t now = millis();                    // not the start of the loop: the answer may be younger
@@ -155,6 +194,8 @@ void begin() {
 
 void poll(uint32_t now, bool hold) {
   if (asked) { if (done) take(); return; }
+  if (looking) { if (done) looking = false; return; }
+  if (wantLook && !hold) { lookAround(); return; }
   if (hold || !set.ssid[0] || set.lat == NOWHERE || (int32_t)(now - nextAt) < 0) return;
   ask(now);
 }
@@ -172,6 +213,9 @@ void run(const uint8_t *c, int n) {
     set.lat = lat; set.lon = lon;
     text(set.place, sizeof set.place, c + 6, n - 6);
     prefs.putShort("lat", lat); prefs.putShort("lon", lon); prefs.putString("place", set.place);
+  } else if (n >= 2 && c[1] == 'S') {
+    wantLook = true;
+    return;
   } else {
     return;
   }
@@ -179,5 +223,13 @@ void run(const uint8_t *c, int n) {
 }
 
 int json(char *out, int cap) { return sb_link_net(out, cap, state, set.ssid, set.place); }
+
+int news(char *out, int cap) {
+  if (!look || looking) return 0;
+  if (told < look->n) { int i = told++; return sb_link_seen(out, cap, i, look->list[i]); }
+  int n = sb_link_seen_end(out, cap, look->n);
+  delete look; look = nullptr;
+  return n;
+}
 
 }  // namespace net
