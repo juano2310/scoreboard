@@ -6,12 +6,15 @@ import '../theme/rd_theme.dart';
 import 'court.dart';
 import 'rd_widgets.dart';
 
-/// The sport that is on: its court, its name, how it is set, and the way to another one.
+/// The sport that is on: its name, how it is set, and the way to another one. In the settings also its court.
 class SportBar extends StatelessWidget {
-  const SportBar({super.key, required this.controller, required this.onTap, this.low = false});
+  const SportBar({super.key, required this.controller, required this.onTap, this.court = false, this.low = false});
 
   final BoardController controller;
   final VoidCallback? onTap;
+
+  /// With the drawing of its court.
+  final bool court;
 
   /// For a screen that is not high: the name alone.
   final bool low;
@@ -39,7 +42,7 @@ class SportBar extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: RdSpace.s5, vertical: low ? RdSpace.s2 : RdSpace.s4),
           child: Row(
             children: <Widget>[
-              if (sport != null) ...<Widget>[
+              if (court && sport != null) ...<Widget>[
                 SizedBox(
                   width: low || narrow ? 56 : 84,
                   height: low ? 28 : 46,

@@ -65,6 +65,7 @@ class SettingsScreen extends StatelessWidget {
             const RdSection('Game'),
             SportBar(
               controller: controller,
+              court: true,
               onTap: free ? () => openPage(context, SportsScreen(controller: controller)) : null,
             ),
             const Hairline(),
