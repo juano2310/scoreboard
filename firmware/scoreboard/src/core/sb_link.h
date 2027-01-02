@@ -14,8 +14,18 @@ int sb_link_sport(int i, char *out, int cap, int longest);
 // One screen saver as JSON.
 int sb_link_saver(int i, char *out, int cap);
 
-// The network as JSON: the state (NET_ in net.h), its name, and the place the weather is for.
+// The network as JSON: the state (NET_ in net.h), its name, and the place the weather is for. "l" says
+// that this firmware can list the networks it sees.
 int sb_link_net(char *out, int cap, int state, const char *ssid, const char *place);
+
+// The networks the scoreboard sees: the strongest ones, strongest first. One with several stations is in
+// it once, and one that hides its name not at all.
+#define SB_SEEN_MAX 20
+enum { SB_SEEN_OPEN = 0, SB_SEEN_PASSWORD, SB_SEEN_USER };   // what it takes to join; the last one wants a user name too
+struct SbSeen { char name[33]; int8_t signal; uint8_t lock; };
+int sb_seen_add(SbSeen *list, int n, const char *name, int signal, int lock);   // returns the new n
+int sb_link_seen(char *out, int cap, int i, const SbSeen &seen);               // one of them as JSON
+int sb_link_seen_end(char *out, int cap, int n);                                // after the last one; -1 when it could not look
 
 // Runs a command. Returns 1 if it is one of these:
 //   'T' button            a short press: 0 left, 1 bar, 2 right

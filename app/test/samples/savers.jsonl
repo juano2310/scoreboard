@@ -9,4 +9,4 @@
 {"t":"sv","i":8,"n":"Stars"}
 {"t":"sv","i":9,"n":"Clock"}
 {"t":"sv","i":10,"n":"Weather"}
-{"t":"net","s":2,"n":"Corner \"Bar\"","p":"Lisbon"}
+{"t":"net","s":2,"n":"Corner \"Bar\"","p":"Lisbon","l":1}

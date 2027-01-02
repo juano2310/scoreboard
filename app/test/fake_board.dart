@@ -14,7 +14,7 @@ Uint8List sample(String name) => File('test/samples/$name').readAsBytesSync();
 
 /// Plays the scoreboard's side of firmware/scoreboard/ble.cpp.
 class FakeBoard implements BoardLink {
-  FakeBoard({this.max = 512, this.loseAfter, this.hasSavers = true}) {
+  FakeBoard({this.max = 512, this.loseAfter, this.hasSavers = true, this.canLook = true}) {
     if (!hasSavers) {
       state.remove('sv');
     }
@@ -22,6 +22,9 @@ class FakeBoard implements BoardLink {
 
   /// False plays a firmware from before the screen savers.
   final bool hasSavers;
+
+  /// False plays a firmware that cannot tell which Wi-Fi networks there are.
+  final bool canLook;
 
   final int max;
 
@@ -57,6 +60,13 @@ class FakeBoard implements BoardLink {
   void change(Map<String, Object?> news) {
     state = <String, Object?>{...state, ...news};
     send(<String, Object?>{'t': 'st'});
+  }
+
+  /// Tells which networks it sees, as the firmware does when it was asked to look.
+  void sendSeen() {
+    for (final String line in const LineSplitter().convert(utf8.decode(sample('seen.jsonl')))) {
+      _events.add(Uint8List.fromList(utf8.encode(line)));
+    }
   }
 
   void drop() {
@@ -132,7 +142,7 @@ class FakeBoard implements BoardLink {
         }
         if (hasSavers) {
           for (final String line in const LineSplitter().convert(utf8.decode(sample('savers.jsonl')))) {
-            _events.add(Uint8List.fromList(utf8.encode(line)));
+            _events.add(Uint8List.fromList(utf8.encode(canLook ? line : line.replaceAll(',"l":1', ''))));
           }
         }
         send(<String, Object?>{'t': 'sports', 'n': lines.length});

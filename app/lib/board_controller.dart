@@ -24,6 +24,8 @@ class BoardController extends ChangeNotifier {
         places = places ?? PlaceSearch();
 
   static const String _lastKey = 'board.last';
+  static const String _playedKey = 'sports.played';
+  static const int _playedMost = 7;
 
   final BoardRadio radio;
   final FirmwareFeed feed;
@@ -42,6 +44,9 @@ class BoardController extends ChangeNotifier {
   bool searched = false;
   BoardStatus? status;
   List<Sport> sports = <Sport>[];
+
+  /// The names of the sports that were played, the latest first. Kept on the phone.
+  List<String> _played = <String>[];
 
   /// The names of the screen savers, and the network behind two of them. Empty and null for a firmware
   /// that has none.
@@ -78,6 +83,24 @@ class BoardController extends ChangeNotifier {
       }
     }
     return null;
+  }
+
+  /// What was played before the sport that is on now, the latest first.
+  List<Sport> get playedLately => <Sport>[
+        for (final String name in _played)
+          for (final Sport s in sports)
+            if (s.name == name && s.index != status?.sport) s,
+      ];
+
+  /// Keeps the sport that is on now, whether it was chosen here or on the scoreboard.
+  Future<void> _notePlayed() async {
+    final String? now = sport?.name;
+    if (now == null || (_played.isNotEmpty && _played.first == now)) {
+      return;
+    }
+    _played = <String>[now, ..._played.where((String name) => name != now)].take(_playedMost).toList();
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_playedKey, _played);
   }
 
   void _show(VoidCallback change) {
@@ -179,10 +202,13 @@ class BoardController extends ChangeNotifier {
       unawaited(_remember(id));
       await open.askPicture();
       final List<Sport> list = await open.sports();
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
       _show(() {
         sports = list;
         savers = open.savers;
+        _played = prefs.getStringList(_playedKey) ?? <String>[];
       });
+      unawaited(_notePlayed());
       return true;
     } catch (e) {
       if (state == LinkState.linked) {
@@ -230,6 +256,7 @@ class BoardController extends ChangeNotifier {
         }
         final BoardStatus next = await board.status();
         _show(() => status = next);
+        unawaited(_notePlayed());
       } while (_readAgain);
     } on BoardException catch (_) {
       // The next change brings it.
@@ -304,6 +331,15 @@ class BoardController extends ChangeNotifier {
     if (board != null) {
       await _end(board);
     }
+  }
+
+  /// The Wi-Fi networks the scoreboard sees. Throws a [BoardException] when it cannot tell.
+  Future<List<SeenNetwork>> look() async {
+    final BoardBle? board = _board;
+    if (board == null || updating) {
+      throw const BoardException('The scoreboard is busy. Try again.');
+    }
+    return board.look();
   }
 
   /// Sends something to the game, such as `(BoardBle b) => b.tap(0)`.

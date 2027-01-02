@@ -6,6 +6,7 @@ import '../services/board_ble.dart';
 import '../theme/rd_theme.dart';
 import '../widgets/led_view.dart';
 import '../widgets/rd_widgets.dart';
+import '../widgets/sport_bar.dart';
 import 'settings_screen.dart';
 import 'sports_screen.dart';
 
@@ -60,27 +61,12 @@ class RemoteScreen extends StatelessWidget {
       padding: const EdgeInsets.all(RdSpace.s4),
       child: Center(child: LedView(picture: controller.picture)),
     );
-    final Widget sport = InkWell(
-      key: const ValueKey<String>('sport'),
-      onTap: () => openPage(context, SportsScreen(controller: controller)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: RdSpace.s5, vertical: RdSpace.s3),
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                controller.sport?.name ?? 'Choose a sport',
-                style: RdText.row,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: RdSpace.s3),
-            const RdLabel('Change'),
-          ],
-        ),
-      ),
-    );
+    Widget sport({required bool low}) => SportBar(
+          key: const ValueKey<String>('sport'),
+          controller: controller,
+          low: low,
+          onTap: () => openPage(context, SportsScreen(controller: controller)),
+        );
 
     return Scaffold(
       backgroundColor: RdColors.bg,
@@ -112,7 +98,7 @@ class RemoteScreen extends StatelessWidget {
                             children: <Widget>[
                               Expanded(child: display),
                               const Hairline(),
-                              sport,
+                              sport(low: box.maxHeight < 480),
                               const Hairline(),
                               SizedBox(height: 80, child: _bar(status)),
                             ],
@@ -128,7 +114,7 @@ class RemoteScreen extends StatelessWidget {
                     children: <Widget>[
                       Flexible(child: display),
                       const Hairline(),
-                      sport,
+                      sport(low: box.maxHeight < 500),
                       const Hairline(),
                       Expanded(
                         child: Row(

@@ -214,8 +214,10 @@ class RdSection extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(RdSpace.s5, RdSpace.s6, RdSpace.s5, 10),
           child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              Expanded(child: RdLabel(text)),
+              Flexible(child: RdLabel(text)),
+              if (end != null) const SizedBox(width: RdSpace.s3),
               if (end != null) Flexible(child: RdLabel(end)),
             ],
           ),
@@ -313,6 +315,7 @@ class RdField extends StatelessWidget {
     required this.name,
     required this.controller,
     this.secret = false,
+    this.autofocus = false,
     this.action,
     this.onSubmitted,
   });
@@ -322,6 +325,7 @@ class RdField extends StatelessWidget {
 
   /// Shows dots instead of the letters.
   final bool secret;
+  final bool autofocus;
 
   /// Something to tap, at the end of the line with the name.
   final Widget? action;
@@ -344,6 +348,7 @@ class RdField extends StatelessWidget {
             child: TextField(
               controller: controller,
               obscureText: secret,
+              autofocus: autofocus,
               autocorrect: false,
               enableSuggestions: false,
               style: RdText.body,

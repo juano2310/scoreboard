@@ -195,11 +195,14 @@ enum NetworkState {
 
 /// The network the scoreboard gets the time and the weather from. It never tells the password.
 class BoardNetwork {
-  const BoardNetwork({required this.state, required this.name, required this.place});
+  const BoardNetwork({required this.state, required this.name, required this.place, this.canLook = false});
 
   final NetworkState state;
   final String name;
   final String place;
+
+  /// The firmware can tell which networks there are, see [BoardBle.look].
+  final bool canLook;
 
   static BoardNetwork fromJson(Map<String, Object?> json) {
     final int s = _int(json, 's');
@@ -207,8 +210,32 @@ class BoardNetwork {
       state: s >= 0 && s < NetworkState.values.length ? NetworkState.values[s] : NetworkState.off,
       name: (json['n'] as String?) ?? '',
       place: (json['p'] as String?) ?? '',
+      canLook: _int(json, 'l') == 1,
     );
   }
+}
+
+/// What it takes to join a network. The same numbers as SB_SEEN_OPEN and so on in the firmware.
+enum NetworkLock { open, password, user }
+
+/// A Wi-Fi network in reach of the scoreboard.
+class SeenNetwork {
+  const SeenNetwork({required this.name, required this.signal, required this.lock});
+
+  final String name;
+
+  /// In dBm: -40 is near, -90 is hardly there.
+  final int signal;
+  final NetworkLock lock;
+
+  /// The same as 1 to 4.
+  int get bars => signal >= -55 ? 4 : signal >= -67 ? 3 : signal >= -78 ? 2 : 1;
+
+  static SeenNetwork fromJson(Map<String, Object?> json) => SeenNetwork(
+        name: (json['n'] as String?) ?? '',
+        signal: _int(json, 'q'),
+        lock: NetworkLock.values[_int(json, 'k').clamp(0, NetworkLock.values.length - 1)],
+      );
 }
 
 class Sport {
@@ -456,6 +483,43 @@ class BoardBle {
       throw const BoardException('The name or the password is too long for a Wi-Fi network.');
     }
     return _command('Y', <int>['N'.codeUnitAt(0), ssid.length, ...ssid, ...secret]);
+  }
+
+  /// The networks the scoreboard sees, the strongest first. It can only use these: they are all 2.4 GHz.
+  Future<List<SeenNetwork>> look() async {
+    final List<SeenNetwork> seen = <SeenNetwork>[];
+    final Completer<void> done = Completer<void>();
+    final StreamSubscription<Map<String, Object?>> sub = _events.stream.listen(
+      (Map<String, Object?> e) {
+        if (done.isCompleted) {
+          return;
+        }
+        if (e['t'] == 'wf') {
+          seen.add(SeenNetwork.fromJson(e));
+        } else if (e['t'] == 'wfs') {
+          _int(e, 'n') < 0
+              ? done.completeError(const BoardException('The scoreboard could not look for networks. Try again.'))
+              : done.complete();
+        }
+      },
+      onError: (Object error) {
+        if (!done.isCompleted) {
+          done.completeError(error);
+        }
+      },
+    );
+    done.future.ignore();
+    try {
+      await _command('Y', <int>['S'.codeUnitAt(0)]);
+      // It takes a few seconds, and up to half a minute more when it is just getting the weather.
+      await done.future.timeout(
+        patience * 4,
+        onTimeout: () => throw const BoardException('The list of networks did not arrive. Try again.'),
+      );
+    } finally {
+      await sub.cancel();
+    }
+    return seen;
   }
 
   /// Where the weather is for. A hundredth of a degree is about a kilometre.

@@ -78,8 +78,9 @@ press does nothing else. That goes for the three on the scoreboard and for the w
 Choose one in the menu under SAVER, or in the app. The app also sets how long it waits (1, 5, 10 or 30 minutes),
 12 or 24 hours, and Fahrenheit or Celsius.
 
-**The clock and the weather need Wi-Fi**, the others do not. In the app, open Settings > Wi-Fi and place, type in
-the name and the password of a 2.4 GHz network, and look for your town. Every half hour the scoreboard joins
+**The clock and the weather need Wi-Fi**, the others do not. In the app, open Settings > Wi-Fi and place, choose
+your network, type in its password, and look for your town. The scoreboard itself looks for the networks, so the
+list has the ones it can use, all 2.4 GHz. A hidden one can be typed in. Every half hour the scoreboard joins
 the network for a few seconds, asks [Open-Meteo](https://open-meteo.com/) for both, and switches Wi-Fi off again.
 Only the place is sent there, rounded to about a kilometre. The password goes from the app to the scoreboard over the paired
 Bluetooth link and is stored on the board, not encrypted; nothing reads it back. Weather older than three hours is
@@ -347,9 +348,9 @@ the [clock and the weather](#the-screen-saver).
 
 | Screen | What it does |
 |---|---|
-| Remote | Shows the display lamp by lamp, with the three buttons under it. Tap to score, hold to undo. Each button says what it does at that moment |
-| Sports | All the sports the scoreboard knows. The list comes from the scoreboard, so new firmware brings new sports without a new app |
-| Settings | The sport's options, swap sides, end the period, new game, brightness and colours, the screen saver with its Wi-Fi, and the wireless buttons |
+| Remote | Shows the display lamp by lamp, with the three buttons under it. Tap to score, hold to undo. Each button says what it does at that moment. CHANGE, beside the sport, goes to another one |
+| Sports | Every sport as a drawing of its court, table or dial, with what was played lately on top. A tap picks one and shows its rules, and START puts it on the scoreboard. The list comes from the scoreboard, so new firmware brings new sports without a new app. Until [`court.dart`](app/lib/widgets/court.dart) has a drawing for it, a new one gets the mark of the scoreboard |
+| Settings | The sport and its options, swap sides, end the period, new game, brightness and colours, the screen saver with its Wi-Fi, and the wireless buttons |
 | Firmware | Installs the latest release over Bluetooth |
 
 The first time a phone connects, the scoreboard shows six digits to type in. One phone can be connected
